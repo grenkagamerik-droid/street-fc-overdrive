@@ -288,7 +288,7 @@ export function createBallMesh() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#f4f6fb'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#ff8a1e'; g.fillRect(0, 0, 256, 256);
   g.fillStyle = '#111420';
   for (let i = 0; i < 360; i += 60) {
     g.beginPath();
@@ -296,10 +296,10 @@ export function createBallMesh() {
     g.fill();
   }
   g.beginPath(); g.arc(128, 128, 34, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#ffd24a'; g.lineWidth = 6; g.beginPath(); g.arc(128, 128, 122, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = '#fff3c4'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 122, 0, Math.PI * 2); g.stroke();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 18), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.05 }));
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 18), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05, emissive: 0xff8a1e, emissiveIntensity: 0.28 }));
   mesh.castShadow = true;
   mesh.name = 'ball';
   return { mesh, texture: tex };

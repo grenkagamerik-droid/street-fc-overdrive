@@ -16,15 +16,29 @@ const DEFAULT_LAYOUT = {
   finta: { x: 0.6, y: 0.7 }, ult: { x: 0.88, y: 0.24 }, sw: { x: 0.9, y: 0.86 },
 };
 
+// Portrait phones are narrow: push the action cluster to the right/bottom edges
+// so the centre circle, the ball and the goal stay clear of the thumbs.
+const PORTRAIT_LAYOUT = {
+  stick: { x: 0.18, y: 0.7, scale: 1, lefty: false },
+  pass: { x: 0.74, y: 0.8 }, shoot: { x: 0.86, y: 0.7 },
+  sprint: { x: 0.88, y: 0.87 }, tackle: { x: 0.89, y: 0.55 },
+  finta: { x: 0.7, y: 0.65 }, ult: { x: 0.88, y: 0.3 }, sw: { x: 0.93, y: 0.95 },
+};
+
+function defaultLayout() {
+  return JSON.parse(JSON.stringify(
+    typeof window !== 'undefined' && window.innerHeight > window.innerWidth ? PORTRAIT_LAYOUT : DEFAULT_LAYOUT));
+}
+
 function loadLayout() {
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
-    if (!raw) return JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
+    if (!raw) return defaultLayout();
     const l = JSON.parse(raw);
-    const out = JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
+    const out = defaultLayout();
     for (const k of Object.keys(out)) if (l[k]) Object.assign(out[k], l[k]);
     return out;
-  } catch (err) { return JSON.parse(JSON.stringify(DEFAULT_LAYOUT)); }
+  } catch (err) { return defaultLayout(); }
 }
 
 export function createInputTouch(opts = {}) {
@@ -81,7 +95,7 @@ export function createInputTouch(opts = {}) {
     try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (err) { /* storage disabled */ }
   }
   function resetLayout() {
-    Object.assign(layout, JSON.parse(JSON.stringify(DEFAULT_LAYOUT)));
+    Object.assign(layout, defaultLayout());
     applyLayout(); saveLayout();
   }
 

@@ -93,7 +93,19 @@
 
 /* ---- Portrait: camera looks up the pitch, radar is vertical ---- */
 @media (orientation: portrait) {
-  #hudRadar { width: 104px; height: 168px; }
+  /* radar moves to the top-left corner: bottom-centre sat right where the play is */
+  .hud-bottom { left: max(8px, env(safe-area-inset-left)); top: max(130px, calc(env(safe-area-inset-top) + 116px)); bottom: auto; transform: none; }
+  #hudRadar { width: 92px; height: 144px; }
+  .btn-shoot { width: 80px; height: 80px; font-size: 13px; }
+  .btn-pass { width: 64px; height: 64px; font-size: 12px; }
+  .btn-tackle { width: 58px; height: 58px; }
+  .btn-sprint { width: 58px; height: 58px; }
+  .btn-finta { width: 56px; height: 56px; font-size: 10px; }
+  .btn-ult { width: 54px; height: 54px; font-size: 10px; }
+  .btn-sw { width: 48px; height: 48px; font-size: 9px; }
+  .stick-base { width: 112px; height: 112px; }
+  .stick-knob { width: 46px; height: 46px; }
+  .btn-ult:not(.ready) { opacity: 0.42; filter: grayscale(0.7); }
 }
 
 /* ---- Landscape phones keep buttons clear of safe areas ---- */

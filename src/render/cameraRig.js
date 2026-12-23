@@ -117,14 +117,21 @@ export function createCameraRig(camera) {
     const portrait = aspect < 0.95;
     const elev = Math.atan(preset.height);
     if (portrait) {
-      const vWant = clamp((span * 1.15 + 5.5) * (preset.distMul + 0.05), 10, 18);
-      const vd = smoothDamp(portraitDist, vWant, 0.7, d);
-      const pe = Math.atan(preset.height * 0.95);
-      desiredPos.x = clamp(focus.x - dir * Math.cos(pe) * vd * 0.7, -PITCH.halfX - 7, PITCH.halfX + 7);
-      desiredPos.z = focus.z + 0.6;
-      desiredPos.y = Math.max(2.6, Math.sin(pe) * vd + 2.1);
-      desiredLook.x = focus.x + dir * (0.15 + span * 0.05);
-      desiredLook.y = focus.y - 0.2;
+      // "Up the pitch": camera sits behind the play and tilts so the attacked goal
+      // crossbar lands ~22% from the top of the frame and the ball sits ~70% down,
+      // clear of the thumb controls. Derived: with the camera `back` metres behind
+      // and 0.62*back high, a centre ray pitched (atan(0.62) - 10 deg) puts the
+      // crossbar at 22% and the focus at 70% for any `back` (25 deg half-FOV).
+      const backWant = clamp(8.2 + Math.min(span, 6) * 0.32, 8.2, 10.2) * (preset.distMul + 0.06);
+      const back = smoothDamp(portraitDist, backWant, 0.7, d);
+      const camH = back * 0.62;
+      const pitch = Math.atan(0.62) - 0.175;
+      desiredPos.x = clamp(focus.x - dir * back, -PITCH.halfX - 8, PITCH.halfX + 8);
+      desiredPos.y = camH;
+      desiredPos.z = focus.z;
+      const L = 13;
+      desiredLook.x = desiredPos.x + dir * Math.cos(pitch) * L;
+      desiredLook.y = camH - Math.sin(pitch) * L;
       desiredLook.z = focus.z;
     } else {
       const horiz = Math.cos(elev) * dist;
