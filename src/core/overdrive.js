@@ -4,8 +4,9 @@ import { OVERDRIVE } from './constants.js';
 import { clamp } from './math.js';
 
 export function addOverdrive(state, team, amount) {
-  state.overdrive[team] = clamp(state.overdrive[team] + amount, 0, OVERDRIVE.max);
-  if (state.overdrive[team] >= OVERDRIVE.max) state.events.push({ type: 'ultready', team });
+  const before = state.overdrive[team];
+  state.overdrive[team] = clamp(before + amount, 0, OVERDRIVE.max);
+  if (before < OVERDRIVE.max && state.overdrive[team] >= OVERDRIVE.max) state.events.push({ type: 'ultready', team });
 }
 
 export function isUltReady(state, team) {
@@ -16,6 +17,7 @@ export function isUltReady(state, team) {
 export function triggerUlt(state, player, type) {
   if (state.overdrive[player.team] < OVERDRIVE.max) return false;
   if (!OVERDRIVE.ultDurations[type]) return false;
+  if (state.ult && state.ult.timeLeft > 0) return false;
   state.overdrive[player.team] = 0;
   const dur = OVERDRIVE.ultDurations[type] || 1.2;
   state.ult = { team: player.team, type, timeLeft: dur, playerId: player.id };

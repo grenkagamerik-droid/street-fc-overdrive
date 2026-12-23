@@ -118,6 +118,21 @@ export function updateKeeper(state, gk, k, dt) {
 
   // 1v1: attacker with the ball inside our area and no defender nearby → rush out
   if (st.reacting) return;
+  // claim a slow loose ball rolling right next to the keeper
+  {
+    const sp2 = Math.hypot(ball.vel.x, ball.vel.z);
+    const ownTouch = ball.lastTouch && ball.lastTouch.team === gk.team;
+    const fromBehind = dir * (ball.pos.x - gx) > 0; // already behind the goal line area
+    if (!st.holdingBall && sp2 < 4.5 && !ownTouch && !fromBehind && vdistXZ(gk.pos, ball.pos) < 1.25) {
+      st.holdingBall = true;
+      st.holdTimer = 0.8;
+      ball.vel.x = 0; ball.vel.y = 0; ball.vel.z = 0;
+      ball.omega.x = 0; ball.omega.y = 0; ball.omega.z = 0;
+      ball.lastTouch = { team: gk.team, playerId: gk.id, at: state.time };
+      state.events.push({ type: 'keeper', mode: 'catch', team: gk.team, playerId: gk.id });
+      return;
+    }
+  }
   const nearestOpp = nearestOpponentToBall(state, gk);
   if (nearestOpp && dir * nearestOpp.pos.x > PITCH.halfX - 7.5) {
     const d = vdistXZ(nearestOpp.pos, gk.pos);
@@ -221,7 +236,7 @@ export function keeperControl(state, gk, k) {
   const d = Math.hypot(dx, dz);
   if (st.holdingBall || d < 0.08) return { dir: { x: 0, z: 0 }, sprint: false, jockey: false };
   const sp = Math.min(1, d / 0.6);
-  return { dir: { x: dx / d, z: dz / d }, sprint: d > 2.4 && gk.stamina > 5, jockey: false, speedScale: 0.35 + 0.65 * sp };
+  return { dir: { x: dx / d, z: dz / d }, sprint: d > 2.4 && gk.stamina > 5, jockey: false, speedScale: (0.35 + 0.65 * sp) * k.speedMult };
 }
 
 export { PLAYER };

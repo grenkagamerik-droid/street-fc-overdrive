@@ -26,6 +26,8 @@ export function createPlayer(opts = {}) {
     name: opts.name || 'Player',
     style: opts.style || 'tech',
     district: opts.district || 'center',
+    look: opts.look || null,
+    rarityIdx: opts.rarityIdx ?? 0,
     stats,
     pos: { x: opts.x ?? 0, y: 0, z: opts.z ?? 0 },
     vel: { x: 0, z: 0 },
@@ -54,7 +56,7 @@ export function createPlayer(opts = {}) {
 
 export function maxSpeed(p) {
   let s = statToSpeed(p.stats);
-  if (p.isGK) s *= 0.92;
+  if (p.isGK) s *= 0.94 * (p.gkSpeedMult ?? 1);
   if (p.sprinting && !p.isGK) s *= PLAYER.sprintMult;
   if (p.jockey) s *= PLAYER.jockeySpeedMult * 0.8;
   if (p.speedBoostTimer > 0) s *= 1 + p.speedBoost;
@@ -109,23 +111,26 @@ export function stepPlayer(p, dt, ctrl, events) {
   }
 
   const vmax = maxSpeed(p);
-  let ax = 0, az = 0;
 
   if (p.state === PSTATE.SLIDE) {
-    // slide keeps its velocity, friction applies; slight steering
+    // slide keeps its momentum, friction applies; light steering only
     const dec = Math.exp(-2.2 * dt);
     p.vel.x *= dec; p.vel.z *= dec;
-    ax = dir.x * 1.5; az = dir.z * 1.5;
+    p.vel.x += dir.x * 7 * dt;
+    p.vel.z += dir.z * 7 * dt;
   } else if (p.state === PSTATE.RECOVER || p.state === PSTATE.STUN) {
     const dec = Math.exp(-9 * dt);
     p.vel.x *= dec; p.vel.z *= dec;
   } else if (p.state === PSTATE.TACKLE) {
-    // standing lunge: sharp forward burst that decays
+    // standing lunge: the burst decays, but the lunge can be steered a bit
     const dec = Math.exp(-6 * dt);
     p.vel.x *= dec; p.vel.z *= dec;
+    p.vel.x += dir.x * 5 * dt;
+    p.vel.z += dir.z * 5 * dt;
   } else if (wantMove) {
     const nx = dir.x / dLen, nz = dir.z / dLen;
-    const targetVx = nx * vmax, targetVz = nz * vmax;
+    const ss = clamp(typeof ctrl.speedScale === 'number' ? ctrl.speedScale : 1, 0.15, 1.25);
+    const targetVx = nx * vmax * ss, targetVz = nz * vmax * ss;
     const accel = (playerSpeed(p) < vmax * 0.5 ? PLAYER.accel * 1.35 : PLAYER.accel);
     let svx = p.vel.x, svz = p.vel.z;
     const dvx = targetVx - svx, dvz = targetVz - svz;
@@ -161,15 +166,12 @@ export function stepPlayer(p, dt, ctrl, events) {
     if (playerSpeed(p) < 0.15) { p.vel.x = 0; p.vel.z = 0; }
   }
 
-  p.vel.x += ax;
-  p.vel.z += az;
-  if (p.state === PSTATE.IDLE && playerSpeed(p) < 0.2) { ax = 0; az = 0; }
-
-  // clamp to max speed
+  // clamp to max speed (slide / lunge bursts are allowed above it)
+  const cap = (p.state === PSTATE.SLIDE || p.state === PSTATE.TACKLE) ? vmax * 1.55 : vmax;
   const sp = playerSpeed(p);
-  if (sp > vmax) {
-    p.vel.x *= vmax / sp;
-    p.vel.z *= vmax / sp;
+  if (sp > cap) {
+    p.vel.x *= cap / sp;
+    p.vel.z *= cap / sp;
   }
 
   p.pos.x += p.vel.x * dt;
@@ -285,16 +287,16 @@ export function resolveBodies(players) {
       const d = Math.hypot(dx, dz);
       const minD = PLAYER.radius * 2;
       if (d > 1e-5 && d < minD) {
-        const push = (minD - d) * 0.5;
         const nx = dx / d, nz = dz / d;
         // stronger player pushes the weaker one more
         const sa = (a.stats.def + a.stats.pac) / 2 || 60;
         const sb = (b.stats.def + b.stats.pac) / 2 || 60;
         const wa = sa / (sa + sb);
-        a.pos.x -= nx * push * 2 * (1 - wa) * 0.5;
-        a.pos.z -= nz * push * 2 * (1 - wa) * 0.5;
-        b.pos.x += nx * push * 2 * wa * 0.5;
-        b.pos.z += nz * push * 2 * wa * 0.5;
+        const sep = (minD - d) * 0.55; // soft push: most of the overlap per tick
+        a.pos.x -= nx * sep * (1 - wa);
+        a.pos.z -= nz * sep * (1 - wa);
+        b.pos.x += nx * sep * wa;
+        b.pos.z += nz * sep * wa;
       }
     }
   }

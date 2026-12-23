@@ -30,13 +30,14 @@ export function handleBallContacts(state, dt) {
   if (!p) return;
 
   if (qualifiesWallPass(ball, p, state.time)) {
-    state.overdrive[p.team] = clamp(state.overdrive[p.team] + OVERDRIVE.perWallPass, 0, OVERDRIVE.max);
+    addOverdrive(state, p.team, OVERDRIVE.perWallPass);
     ball.lastWallHit = null;
     state.events.push({ type: 'wallpass', team: p.team, playerId: p.id });
   }
 
   const dirInput = state.inputDir && state.inputDir[p.team] ? state.inputDir[p.team] : null;
   const speed = Math.hypot(ball.vel.x, ball.vel.y, ball.vel.z);
+  const wonFromOpp = ball.lastTouch && ball.lastTouch.team !== p.team;
 
   if (speed > 6.5) {
     const res = firstTouch(p, ball, {
@@ -47,6 +48,7 @@ export function handleBallContacts(state, dt) {
     res.speed = speed;
     state.events.push(res);
     state.possession = p.team;
+    if (wonFromOpp && (p.state === PSTATE.TACKLE || p.state === PSTATE.SLIDE)) addOverdrive(state, p.team, OVERDRIVE.perTackle);
     if (state.pendingKick) resolvePendingKick(state, p);
     return;
   }
@@ -54,6 +56,7 @@ export function handleBallContacts(state, dt) {
   if (p.stepEvent) {
     state.events.push(microTouch(p, ball, { sprint: p.sprinting, time: state.time }));
     state.possession = p.team;
+    if (wonFromOpp && (p.state === PSTATE.TACKLE || p.state === PSTATE.SLIDE)) addOverdrive(state, p.team, OVERDRIVE.perTackle);
     if (state.pendingKick) resolvePendingKick(state, p);
   }
   if (ball.lastTouch) state.possession = ball.lastTouch.team;
@@ -83,8 +86,7 @@ export function handleActions(state, p, ctrl, evs) {
       else queueKick(state, p, ctrl);
       break;
     case 'tackle':
-      startStandingTackle(p, dir);
-      state.events.push({ type: 'tackleStart', playerId: p.id, team: p.team, mode: 'standing' });
+      if (startStandingTackle(p, dir)) state.events.push({ type: 'tackleStart', playerId: p.id, team: p.team, mode: 'standing' });
       break;
     case 'slide':
       if (startSlide(p, dir)) state.events.push({ type: 'slide', playerId: p.id, team: p.team });
@@ -105,8 +107,6 @@ export function handleActions(state, p, ctrl, evs) {
 /** Remember a pre-press so it fires on the first touch inside the 220 ms window. */
 export function queueKick(state, p, ctrl) {
   if (typeof ctrl.bufferAt !== 'number') return;
-  const ageMs = state.time * 1000 - ctrl.bufferAt;
-  if (ageMs > PLAYER.inputBufferMs) return;
   state.pendingKick = {
     team: p.team, playerId: p.id, intent: ctrl.intent,
     charge: ctrl.charge, finesse: ctrl.finesse, loft: ctrl.loft, dir: ctrl.dir,
@@ -190,25 +190,30 @@ export function doShot(state, p, ctrl) {
   let dir = ctrl.dir && (ctrl.dir.x || ctrl.dir.z) ? ctrl.dir : p.facing;
   const gk = state.players.find((q) => q.team !== p.team && q.isGK);
   dir = applyShotAssist(dir, p.pos, goalSide, gk);
+  const charge = clamp(ctrl.charge ?? 0.5, 0, 1);
+  const loft = clamp((ctrl.loft || 0) + 0.16 + charge * 0.34, 0, 1);
   const shot = computeShot(p, {
-    charge: ctrl.charge ?? 0.5,
+    charge,
     finesse: ctrl.finesse || 0,
     firstTime: ctrl.firstTime,
-    loft: ctrl.loft || 0,
+    loft,
   });
   let speed = shot.speed;
   let magnusMult = 1;
   if (ctrl.ult && state.ult.team === p.team && state.ult.type === 'finesse') magnusMult = OVERDRIVE.ultMagnusMult;
   if (ctrl.ult && state.ult.team === p.team && state.ult.type === 'cannon') speed = OVERDRIVE.ultCannonSpeed;
+  const goalX = p.team === 0 ? PITCH.halfX : -PITCH.halfX;
+  const distGoal = Math.max(4, Math.hypot(goalX - p.pos.x, p.pos.z));
   kickToward(ball, dir, speed, {
-    loft: ctrl.loft || 0.12,
-    dist: 14,
+    loft,
+    dist: distGoal,
     sidespin: shot.spinY * magnusMult,
     topspin: shot.spinX,
   });
   ball.lastTouch = { team: p.team, playerId: p.id, at: state.time };
   ball.noTouchUntil = state.time + 0.2;
   state.shots[p.team]++;
+  if (shot.perfect) addOverdrive(state, p.team, OVERDRIVE.perFinesse);
   state.events.push({
     type: 'shot', team: p.team, playerId: p.id, x: p.pos.x, z: p.pos.z,
     kmh: speed * 3.6, charge: ctrl.charge ?? 0.5, ult: ctrl.ult || null, finesse: ctrl.finesse || 0,

@@ -35,12 +35,14 @@ export function createShotArc(scene) {
 }
 
 /** Integrate a cheap ballistic preview (gravity + drag) for a charged shot. */
-export function previewArc(pos, dir, speed, loft, spinY, points = []) {
+export function previewArc(pos, dir, speed, loft, spinY, points = [], distToGoal = 14) {
   points.length = 0;
   let x = pos.x, y = pos.y, z = pos.z;
   let vx = dir.x * speed, vz = dir.z * speed;
-  let vy = (loft || 0) * speed * 0.55 + 1.6;
-  const dt = 0.045;
+  // same vertical launch as kickToward: loft 1 lands at the goal, lower values skim
+  const tFlight = distToGoal / Math.max(speed, 1);
+  let vy = loft <= 0.01 ? 0.6 : 0.5 * 19.6 * tFlight * Math.min(loft, 1.15);
+  const dt = 0.04;
   for (let i = 0; i < N; i++) {
     points.push({ x, y, z });
     const sp = Math.hypot(vx, vy, vz) || 1e-3;

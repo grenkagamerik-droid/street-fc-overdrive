@@ -1,7 +1,7 @@
 // Match state machine: timer, kickoff, goals, fouls/penalties, ult tick, orchestration.
 // Pure module (no three.js, no DOM).
 
-import { PITCH, GOAL, PLAYER, MATCH, FIXED_DT, MAX_FRAME_DT, WALL_PASS } from './constants.js';
+import { PITCH, GOAL, PLAYER, MATCH, FIXED_DT, MAX_FRAME_DT, WALL_PASS, OVERDRIVE } from './constants.js';
 import { vdistXZ } from './math.js';
 import { createBall, resetBall, stepBall, ballSpeed } from './physics.js';
 import { createPlayer, stepPlayer, startStandingTackle, startSlide, stunPlayer, detectFoul, resolveBodies, clampToPitch, PSTATE } from './playerPhysics.js';
@@ -28,6 +28,8 @@ export function createMatch(opts = {}) {
         name: entry.name || `${f.role}${i}`,
         style: entry.style || 'tech',
         district: entry.district || 'center',
+        look: entry.look || null,
+        rarityIdx: entry.rarityIdx ?? 0,
         stats: entry.stats || { pac: 64, sho: 64, drb: 64, def: 64, ovr: 65 },
         x: t === 0 ? f.x * PITCH.halfX : -f.x * PITCH.halfX,
         z: f.z * PITCH.halfZ * (t === 0 ? 1 : -1),
@@ -66,6 +68,9 @@ export function createMatch(opts = {}) {
     statsFouls: [0, 0],
     params: opts.params || null,
   };
+  state.lastWallHitPass = null;
+  state.wallPassGoalPending = null;
+  state.inputDir = [null, null];
   resetKickoff(state, 0);
   return state;
 }
@@ -104,6 +109,12 @@ export function resetKickoff(state, kickoffTeam) {
   state.phase = 'kickoff';
   state.phaseTimer = MATCH.kickoffFreeze;
   state.pendingKick = null;
+  state.pendingShot = null;
+  state.wallPassGoalPending = null;
+  state.lastWallHitPass = null;
+  state.slowmoTimer = 0;
+  state.hitstop = 0;
+  if (state.ai && typeof state.ai.reset === 'function') state.ai.reset();
 }
 
 export function stepMatch(state, frameDt, inputs = {}) {
@@ -114,7 +125,7 @@ export function stepMatch(state, frameDt, inputs = {}) {
   let guard = 0;
   while (state.acc >= FIXED_DT && guard++ < 10) {
     state.acc -= FIXED_DT;
-    tick(state, FIXED_DT * scale, inputs);
+    tick(state, FIXED_DT, inputs);
   }
   return state.events;
 }
@@ -176,6 +187,7 @@ function tick(state, dt, inputs) {
   handleBallContacts(state, dt);
   updateBallPhysics(state, dt);
   if (state.ult.timeLeft > 0) tickUlt(state, dt);
+  updatePendingShot(state);
 
   // fouls from sliding challenges
   for (const p of state.players) {
@@ -227,6 +239,21 @@ function updateBallPhysics(state, dt) {
   }
 }
 
+function updatePendingShot(state) {
+  const ps = state.pendingShot;
+  if (!ps) return;
+  if (state.time - ps.at > 2.5) { state.pendingShot = null; return; }
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const e = state.events[i];
+    if (e.type === 'keeper' && (e.mode === 'catch' || e.mode === 'parry') && e.team !== ps.team) {
+      state.onTarget[ps.team] = (state.onTarget[ps.team] || 0) + 1;
+      addOverdrive(state, ps.team, OVERDRIVE.perShotOnTarget);
+      state.pendingShot = null;
+      return;
+    }
+  }
+}
+
 function callFoul(state, tackler, victim, info) {
   const against = victim.team;
   const spot = { x: clampX(victim.pos.x), z: victim.pos.z };
@@ -235,7 +262,7 @@ function callFoul(state, tackler, victim, info) {
   state.statsFouls[tackler.team]++;
   state.phase = 'foul';
   state.phaseTimer = 2.0;
-  state.overdrive[against] = Math.min(100, state.overdrive[against] + 10);
+  addOverdrive(state, against, OVERDRIVE.perFoul);
   tackler.state = PSTATE.STUN;
   tackler.stateTimer = 1.4;
   state.events.push({ type: 'foul', against, tacklerId: tackler.id, victimId: victim.id, penalty });
@@ -277,6 +304,7 @@ function onGoal(state, e) {
   state.phaseTimer = MATCH.goalCelebration;
   state.hitstop = 0.04;
   state.onTarget[scoringTeam]++;
+  state.pendingShot = null;
   const bonus = state.wallPassGoalPending === scoringTeam ? WALL_PASS.goalBonus : 1;
   state.wallPassGoalPending = null;
   addOverdrive(state, scoringTeam, 6);

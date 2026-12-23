@@ -134,14 +134,18 @@ export function kickToward(ball, dir, speed, opts = {}) {
     else {
       const dist = opts.dist || 10;
       const t = dist / Math.max(speed, 1);
-      vy = (0.5 * g * t * t) / Math.max(t, 0.05) * 0.55 * loft;
+      // loft === 1 lands at the target, 0.5 peaks halfway up
+      vy = 0.5 * g * t * Math.min(loft, 1.15);
     }
   }
   ball.vel.x = dx * speed;
   ball.vel.z = dz * speed;
   ball.vel.y = vy;
-  if (opts.backspin) ball.omega.x = dx * opts.backspin;
-  if (opts.topspin) ball.omega.x = -dx * opts.topspin;
+  // horizontal spin axis perpendicular to the travel direction (Magnus = omega x v)
+  if (opts.backspin) { ball.omega.x = -dz * opts.backspin; ball.omega.z = dx * opts.backspin; }
+  if (opts.topspin) { ball.omega.x = dz * opts.topspin; ball.omega.z = -dx * opts.topspin; }
+  // hooks the other axis away when a spin was applied on it before
+  if (opts.backspin || opts.topspin) ball.omega.y = 0;
   if (opts.sidespin) ball.omega.y = opts.sidespin;
   ball.pos.y = Math.max(ball.pos.y, BALL.R);
   return ball.vel;
@@ -199,7 +203,7 @@ export function computeShot(p, opts = {}) {
   return {
     speed,
     spinY: finesse * 52,
-    spinX: -charge * 12 * (opts.loft || 0),
+    spinX: charge * 26 * (opts.loft || 0),
     kmh: speed * 3.6,
     perfect,
     risky,

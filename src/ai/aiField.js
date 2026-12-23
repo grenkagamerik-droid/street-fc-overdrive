@@ -7,6 +7,7 @@ import { makeRng } from '../core/math.js';
 import { createKeeperAI, updateKeeper, keeperControl } from './aiKeeper.js';
 import { TACTICS, tacticOf, HUMAN_TEAM_PROFILE } from './bossProfiles.js';
 import { laneOpenness } from '../core/matchPlay.js';
+import { isUltReady, triggerUlt, ultForPlayer } from '../core/overdrive.js';
 
 function keeperCfg(profile) {
   const p = profile || HUMAN_TEAM_PROFILE;
@@ -46,7 +47,7 @@ export function createFieldAI(opts = {}) {
       c.ownX = -c.goalX;
 
       const gk = state.players.find((p) => p.team === t && p.isGK);
-      if (gk) updateKeeper(state, gk, keepers[t], dt);
+      if (gk) { gk.gkSpeedMult = keepers[t].speedMult; updateKeeper(state, gk, keepers[t], dt); }
 
       const fields = state.players.filter((p) => p.team === t && !p.isGK);
       if (!fields.length) continue;
@@ -83,6 +84,22 @@ export function createFieldAI(opts = {}) {
       c.weHave = !!weHave;
       c.carrierId = carrier ? carrier.id : -1;
       c.pred = pred;
+
+      // boss AI fires its ultimate when the gauge is full and the moment is right
+      if (t === 1 && isUltReady(state, t) && !(state.ult && state.ult.timeLeft > 0)) {
+        const cand = weHave && carrier ? carrier : chaser;
+        if (cand) {
+          const type = ultForPlayer(cand);
+          const distGoal = Math.abs(c.goalX - cand.pos.x);
+          const near = nearestOpponent(state, cand, state.players).d;
+          const good = (type === 'cannon' || type === 'finesse')
+            ? (weHave && cand.id === carrier?.id && distGoal < 17)
+            : type === 'phantom'
+              ? (weHave && distGoal > 9)
+              : (weHave && near < 4.5);
+          if (good) triggerUlt(state, cand, type);
+        }
+      }
     }
     void dt;
   };
@@ -207,7 +224,7 @@ function chaserControl(self, state, p, c) {
     return out;
   }
   // slide tackle: only from the front/side (never from behind => no cheap fouls)
-  if (near.opp && dBall < 3.0 && dBall > 1.35 && p.aiTimer <= 0 && p.tackleCooldown <= 0 && p.state === 'idle') {
+  if (near.opp && dBall < 3.0 && dBall > 1.35 && p.aiTimer <= 0 && p.tackleCooldown <= 0 && (p.state === 'idle' || p.state === 'run') && p.state !== 'slide') {
     const opp = near.opp;
     const oppToP = dirTo(opp.pos, p.pos);
     const facing = opp.facing || { x: 1, z: 0 };

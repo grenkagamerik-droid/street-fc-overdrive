@@ -173,12 +173,7 @@ export function createInputTouch(opts = {}) {
     if (id === 'shoot' && chargeWrap) chargeWrap.classList.remove('show');
     if (id === 'sw') { if (opts.onSwitch) opts.onSwitch(); return; }
     if (id === 'ult') { if (opts.onUlt) opts.onUlt(); return; }
-    if (id === 'sprint') {
-      if (dt < HOLD_MS && h.lastTapAt && performance.now() - h.lastTapAt < 300) {
-        pending = { intent: 'knockon', charge: 0.5, finesse: 0, ult: false };
-      }
-      return;
-    }
+    if (id === 'sprint') return; // double-tap knock-on is handled on pointerdown
     if (id === 'shoot') {
       if (h.firedTap) return;
       const charge = clamp(dt / CHARGE_MS, 0.08, 1);
@@ -188,13 +183,6 @@ export function createInputTouch(opts = {}) {
     if (id === 'pass') { fire('pass', dt >= HOLD_MS ? 1 : 0, 0); return; }
     if (id === 'tackle') { fire('tackle', dt >= HOLD_MS ? 1 : 0, 0); return; }
     if (id === 'finta') { fire('finta'); return; }
-  }
-
-  // double-tap detection for SPRINT / knock-on
-  function trackDoubleTap(id, e) {
-    const h = held[id];
-    if (id !== 'sprint' || !h) return;
-    if (h.lastTapAt && performance.now() - h.lastTapAt < 300) h.tapCount = 2;
   }
 
   // ---- edit-mode dragging
@@ -232,7 +220,7 @@ export function createInputTouch(opts = {}) {
   for (const id of Object.keys(buttons)) {
     const el = buttons[id];
     if (!el) continue;
-    el.addEventListener('pointerdown', (e) => { onBtnDown(id, e); trackDoubleTap(id, e); }, opt);
+    el.addEventListener('pointerdown', (e) => { onBtnDown(id, e); }, opt);
     el.addEventListener('pointermove', (e) => onBtnMove(id, e), opt);
     el.addEventListener('pointerup', (e) => onBtnUp(id, e), opt);
     el.addEventListener('pointercancel', (e) => onBtnUp(id, e), opt);
@@ -294,8 +282,10 @@ export function createInputTouch(opts = {}) {
     const sprintHeld = !!held.sprint || keys.has('shift');
     const userHolding = !!held.shoot || keys.has(' ');
     if (userHolding && held.shoot) { held.shoot.charge = clamp((performance.now() - held.shoot.downAt) / CHARGE_MS, 0, 1); }
-    ctrl.sprint = sprintHeld && hasBall;
-    ctrl.jockey = sprintHeld && !hasBall;
+    // While defending close to the carrier, SPRINT becomes a low-gravity JOCKEY contain; away from the ball it sprints.
+    const closeDef = !!ctx.closeDef;
+    ctrl.jockey = sprintHeld && !hasBall && closeDef;
+    ctrl.sprint = sprintHeld && (hasBall || !closeDef);
 
     // Shot charge visual
     if (chargeWrap) {

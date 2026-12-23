@@ -78,6 +78,7 @@ export function createMatchSession(app) {
   let samples = [];
   let trailColor = 0x39f2ff;
   let ultAnnounced = [false, false];
+  let manualAt = -10;
 
   const tmpArc = [];
 
@@ -161,6 +162,7 @@ export function createMatchSession(app) {
     replay = null; lastReplay = null;
     rig.setReplay(false);
     hud.showReplay(false);
+    if (state && state.phase === 'goal') state.phaseTimer = Math.min(state.phaseTimer, 0.35);
   }
 
   function applyReplay(dt) {
@@ -268,9 +270,14 @@ export function createMatchSession(app) {
 
   function autoSwitch() {
     const b = state.ball;
+    const lt = b.lastTouch;
     const cand = [1, 2].map((i) => state.players[i]).filter((p) => p.role !== 'GK');
     let best = cand[0], bd = 1e9;
-    for (const p of cand) { const d = vdistXZ(p.pos, b.pos) - (p.id === state.possession ? 2.5 : 0); if (d < bd) { bd = d; best = p; } }
+    for (const p of cand) {
+      const bonus = lt && lt.playerId === p.id ? 2.0 : 0;
+      const d = vdistXZ(p.pos, b.pos) - bonus;
+      if (d < bd) { bd = d; best = p; }
+    }
     if (best) state.activeIdx[0] = best.id;
   }
 
@@ -295,16 +302,42 @@ export function createMatchSession(app) {
     const lt = state.ball.lastTouch;
     const hasBall = state.possession === 0 && !!active && !!lt && lt.playerId === state.activeIdx[0] && vdistXZ(active.pos, state.ball.pos) < 1.7;
     const ultReady = isUltReady(state, 0);
-    touch.update(dt, { hasBall, ultReady, charging: hasBall && touch.ctrl.charge > 0.05 });
+    const closeDef = !!active && !hasBall && vdistXZ(active.pos, state.ball.pos) < 3.2;
+    touch.update(dt, { hasBall, ultReady, closeDef, charging: hasBall && touch.ctrl.charge > 0.05 });
+    const stick = touch.ctrl.dir && (touch.ctrl.dir.x || touch.ctrl.dir.z) ? touch.ctrl.dir : null;
+    state.inputDir[0] = stick;
 
     // auto-switch to the teammate who received the ball (never during a chase)
     if (state.possession === 0 && lt && lt.playerId !== state.activeIdx[0] && state.phase === 'play') {
       const c = state.players[lt.playerId];
       if (c && c.team === 0 && c.role !== 'GK' && vdistXZ(c.pos, state.ball.pos) < 2.0) state.activeIdx[0] = c.id;
     }
+    // the opponent won the ball: snap control to the nearest defender unless the user just picked someone
+    if (state.phase === 'play' && state.possession === 1 && active && active.role === 'FW'
+        && vdistXZ(active.pos, state.ball.pos) > 5.5 && time - manualAt > 2.5) {
+      const near = state.players[nearestToBallIdx()];
+      if (near && near.id !== active.id) state.activeIdx[0] = near.id;
+    }
+
+    // human ult trigger (fires before the tick so cannon/finesse boost the same shot)
+    if (ultReady && touch.ctrl.ult && active) {
+      const type = ultForPlayer(active);
+      if (triggerUlt(state, active, type)) {
+        onEvents();
+        if (type === 'cannon' || type === 'finesse') {
+          touch.ctrl.intent = 'shoot';
+          touch.ctrl.charge = 0.9;
+          touch.ctrl.finesse = 0;
+        } else {
+          touch.ctrl.intent = null;
+          touch.ctrl.ult = false;
+        }
+      } else touch.ctrl.ult = false;
+    }
 
     stepMatch(state, dt, [touch.ctrl, null]);
     onEvents();
+    touch.ctrl.ult = false;
     if (!running || finished) return;
 
     // shot arc preview while charging
@@ -315,7 +348,10 @@ export function createMatchSession(app) {
       const dx = act2.facing.x, dz = act2.facing.z;
       const len = Math.hypot(dx, dz) || 1;
       const sp = 16 + touch.ctrl.charge * 16;
-      previewArc({ x: state.ball.pos.x, y: Math.max(BALL.R, state.ball.pos.y), z: state.ball.pos.z }, { x: dx / len, z: dz / len }, sp, touch.ctrl.loft || 0, touch.ctrl.finesse || 0, tmpArc);
+      const pvLoft = clamp((touch.ctrl.loft || 0) + 0.16 + touch.ctrl.charge * 0.34, 0, 1);
+      const tGoalX = PITCH.halfX;
+      const distGoal = Math.max(4, Math.hypot(tGoalX - state.ball.pos.x, state.ball.pos.z));
+      previewArc({ x: state.ball.pos.x, y: Math.max(BALL.R, state.ball.pos.y), z: state.ball.pos.z }, { x: dx / len, z: dz / len }, sp, pvLoft, touch.ctrl.finesse || 0, tmpArc, distGoal);
       arc.show(tmpArc);
     } else arc.hide();
 
@@ -325,9 +361,6 @@ export function createMatchSession(app) {
       trailColor = ult.type === 'cannon' ? 0xff8a2a : ult.type === 'phantom' ? 0xb07bff : ult.type === 'wall' ? 0xffe066 : 0x39f2ff;
       vfx.setBallTrail(true, trailColor);
     } else vfx.setBallTrail(false);
-
-    // human ult trigger
-    if (ultReady && touch.ctrl.ult && act2) { triggerUlt(state, act2, ultForPlayer(act2)); touch.ctrl.ult = false; }
 
     stepVisuals(dt, false);
   }
@@ -389,6 +422,7 @@ export function createMatchSession(app) {
       const cur = order.indexOf(state.activeIdx[0]);
       const act = state.players[order[(cur + 1) % order.length]];
       state.activeIdx[0] = act.id;
+      manualAt = time;
       sfx.play('uiClick', { volume: 0.5 });
     },
     dispose() {
