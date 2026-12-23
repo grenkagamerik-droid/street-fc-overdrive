@@ -289,7 +289,7 @@ export function buildArena(scene, preset, baseLights) {
   const netSways = { [-1]: 0, [1]: 0 };
 
   buildSkyline(group, p);
-  const mood = buildMoodLights(group, p, baseLights);
+  const mood = buildMoodLights(group, p, { lights: baseLights });
 
   scene.add(group);
   if (scene.fog) { scene.fog.color.setHex(p.palette.fog); scene.fog.density = p.id === 'neon' ? 0.028 : 0.019; }

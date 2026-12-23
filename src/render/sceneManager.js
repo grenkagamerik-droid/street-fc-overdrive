@@ -116,8 +116,13 @@ export function createSceneManager(canvas, opts = {}) {
   }
 
   function resize(w, h) {
-    state.width = Math.max(1, Math.floor(w));
-    state.height = Math.max(1, Math.floor(h));
+    if (w == null || h == null) {
+      const c = renderer.domElement;
+      w = (c && c.clientWidth) || window.innerWidth || 1;
+      h = (c && c.clientHeight) || window.innerHeight || 1;
+    }
+    state.width = Math.max(1, Math.floor(w) || 1);
+    state.height = Math.max(1, Math.floor(h) || 1);
     camera.aspect = state.width / state.height;
     camera.updateProjectionMatrix();
     renderer.setSize(state.width, state.height, false);

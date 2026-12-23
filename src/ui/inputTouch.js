@@ -7,13 +7,13 @@ import { clamp } from '../core/math.js';
 const STICK_RADIUS = 54;      // px, knob travel
 const HOLD_MS = 200;          // pass-through / slide / knock-on threshold
 const CHARGE_MS = 750;        // full shot power
-const LAYOUT_KEY = 'sfc.hud.layout.v1';
+const LAYOUT_KEY = 'sfc.hud.layout.v2';
 
 const DEFAULT_LAYOUT = {
   stick: { x: 0.16, y: 0.72, scale: 1, lefty: false },
   pass: { x: 0.84, y: 0.66 }, shoot: { x: 0.9, y: 0.44 },
   sprint: { x: 0.7, y: 0.82 }, tackle: { x: 0.68, y: 0.55 },
-  finta: { x: 0.6, y: 0.7 }, ult: { x: 0.88, y: 0.24 }, sw: { x: 0.52, y: 0.9 },
+  finta: { x: 0.6, y: 0.7 }, ult: { x: 0.88, y: 0.24 }, sw: { x: 0.9, y: 0.86 },
 };
 
 function loadLayout() {

@@ -31,7 +31,7 @@ button, input, select { font-family: inherit; color: inherit; }
 .screens { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
 .screen { position: absolute; inset: 0; display: none; flex-direction: column; pointer-events: auto; overflow-y: auto; overflow-x: hidden;
   padding: calc(14px + var(--safe-t)) 14px calc(18px + var(--safe-b));
-  background: radial-gradient(120% 80% at 50% 0%, rgba(40, 70, 130, 0.35), rgba(7, 10, 17, 0.92) 55%, rgba(4, 6, 11, 0.97));
+  background: radial-gradient(120% 80% at 50% 0%, rgba(40, 70, 130, 0.28), rgba(7, 10, 17, 0.6) 55%, rgba(4, 6, 11, 0.76));
   -webkit-overflow-scrolling: touch; }
 .screen.active { display: flex; animation: scrIn 0.24s ease both; }
 @keyframes scrIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

@@ -22,6 +22,21 @@
 - Исправления ядра: `noTouchUntil` после паса/удара/выброса вратаря (мяч не «гасится» повторным касанием бьющего сразу после удара — раньше скорость удара падала 24→5 м/с), AI-интенты доходят до `handleActions`, clamp игроков в фазе kickoff.
 - Тесты: `tests/sim.test.mjs` + `tests/ai.test.mjs` (подключается из sim) + `tests/harness.mjs` — 33 теста, включая 30-секундную headless-симуляцию 3v3 (нет NaN, никто не выходит за поле, не застревает в углах, вратарь реагирует и ловит, выход 1v1, боссы/тактики).
 
+## M3 — 3D-Рендер, камера «ТВ ПРО», арены, VFX, звук, HUD ✅
+- `src/render/sceneManager.js` — WebGLRenderer, пресеты Ультра/Стандарт/Эко (`setQuality`), свет (hemi/key/rim), туман (`setFog`), тряска камеры (`addShake`), `resize/update/render`, геттер `size`.
+- `src/render/arenas.js` — `buildArena(scene, preset, baseLights)`: 5 процедурных арен по пресетам `ARENAS` (асфальт, бетон+ветер, мокрый порт, неон, газон), борта сегментами вокруг ворот, сетка с `kickNet(side, speed)` и `kickWall(side, speed)`.
+- `src/render/playerMesh.js` — `createPlayerMesh(opts)` (скульптурные фигуры, скин/причёска/бутсы из `look`, аура икон, анимация бега/подката/стана, `setActive/setCandidate/setUlt`) + `createBallMesh()`.
+- `src/render/cameraRig.js` — critically-damped ТВ-камера: взвешенный фокус (0.52 мяч / 0.28 активный / 0.20 направление атаки), `smoothDamp` 0.24/0.16 с, авто-вписывание 16–27 м, портретный `aspectComp`, 3 пресета (ТВ ПРО / ДИНАМИКА / ТАКТИКА), `setReplay`, `replayPose`, `worldToScreen`.
+- `src/render/vfx.js` — пул частиц (soft/glow Points + InstancedMesh конфетти/обломков + кольца шоквейва), `spawn/setBallTrail/updateBall/shockwave/update/setQuality/clear/dispose`, 448 строк.
+- `src/render/shotArc.js` — 3D-дуга удара (`previewArc` + `createShotArc`, `LineDashedMaterial`).
+- `src/render/glbStudio.js` — подгрузка пользовательских .glb/.gltf + AnimationMixer.
+- `src/audio/soundEngine.js` — полностью процедурный Web Audio (380 строк, 19 звуков, крауд-петля, мастер-громкость, node-safe).
+- `src/ui/inputTouch.js` — плавающий стик (мультитач), свайп-подкрутка, контекстные кнопки, двойной тап РЫВОК = проброс, удержание ОТБОР = подкат, зарядка УДАР/ПАС, клавиатура, редактор HUD.
+- `src/ui/hudController.js` — табло, таймер, шкала Овердрайва, баннеры, 2D-радар, стрелки за кадром, REPLAY-оверлей.
+- `src/matchSession.js` (399) — связка матча: ростер из сейва + химия, ИИ, 120 Гц шаг, меши/камера/VFX/звук/HUD, запись повтора 3.8 с при 30 Гц и воспроизведение на 0.45x, события движка → эффекты.
+- `src/main.js` (361) — загрузка профиля, рендер, арена, сенсорный ввод, роутер экранов, пауза, награды после матча (`matchReward`, XP состава), настройки.
+- Проверка: `node --check` по всем `src/**/*.js` — чисто.
+
 ## M4 (часть) — Мета-слой ✅
 - `src/meta/rosterData.js` — 24 игрока (6 Bronze / 6 Silver / 5 Gold / 4 Elite / 3 Icon), RARITIES, overallOf, getRosterByRarity/Role.
 - `src/meta/chemistry.js` — OVR состава, синергии 2/3 одного стиля/района (+3/+7), командные перки (Тики-така / Уличный прессинг / Железная клетка).
@@ -32,3 +47,20 @@
 - Тесты: `tests/meta.test.mjs` — 27 тестов (химия, прокачка, дубликаты, 1000 симуляций боксов, ghost roundtrip, сейв).
 
 Команды проверки: `node tests/sim.test.mjs` → 33 passed; `node tests/meta.test.mjs` → 27 passed.
+
+
+## M5 — Экраны меты, 3D-выбег, PWA ✅
+- `src/ui/menuScreens.js` (450) — главное меню, Лига (5 дивизионов с боссами), Режимы (Блиц, 3 челленджа, Арена Призраков: свой код + импорт `SFC-…`), Настройки (графика/звук/вибро/левша/экспорт-импорт/сброс), Как играть.
+- `src/ui/squadScreen.js` (444) — состав 3+2 (GK/DF/FW + запас), пикер, карточка с бонусами химии, прокачка за монеты (до Lv.20/25).
+- `src/ui/shopScreen.js` (402) — 4 бокса с pity-барами, выбор позиции, открытие через 3D-выбег, итоговая карточка, кулдаун бесплатного кейса 4 ч (`gachaState.freeAt`).
+- `src/render/walkoutScene.js` (434) — отдельная тёмная сцена с прожекторами цвета редкости, дымом, бегущим игроком, вспышкой и DOM-карточкой; `play/skip/update/setVisible/dispose`.
+- `manifest.json`, `sw.js` — PWA: precache 34 файлов, offline-fallback, network-first для CDN, регистрация SW в `src/main.js` (после `load`).
+- `tests/check_imports.mjs` — обход `src/` и `tests/`: `node --check`, резолв относительных импортов и экспортов, чистота `src/core|meta` от three/DOM, лимит 450 строк.
+- Исправления по итогам браузерной проверки: `sceneManager.resize()` без аргументов, `buildArena` → `{lights}` в `buildMoodLights`, экспорт `app.hud/app.touch/app.startMatch`, регистрация SW, скрытие экранов во время выбега, умерены прожекторы выбега, HUD: скрытие имён команд на узких экранах, кнопка СМЕНА перенесена из-под радара, фон меню пропускает 3D-арену.
+
+## M6 — Верификация и полировка ✅
+- `node tests/sim.test.mjs` → 33 passed, 0 failed.
+- `node tests/meta.test.mjs` → 27 passed, 0 failed.
+- `node tests/check_imports.mjs` → 40 файлов, OK.
+- `tests/browser.smoke.mjs` (puppeteer-core + headless Chrome 159, SwiftShader): boot без ошибок, все экраны, матч (ИИ двигает игроков и мяч, Овердрайв растёт), магазин (открытие бокса, 3D-выбег, запись в профиль), ошибок в консоли нет.
+- Скриншоты: `/root/.hermes/cache/scratch/sfc-shots/`.

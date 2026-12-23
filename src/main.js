@@ -29,6 +29,7 @@ const app = {
   applySettings: () => applySettings(),
   go: (name, params) => go(name, params),
   back: () => go('home'),
+  startMatch: (cfg) => startMatch(cfg),
   replaceProfile: (p) => { app.profile = p; applySettings(); saveAndRefresh(); },
 };
 
@@ -309,8 +310,19 @@ async function boot() {
     onPause: () => showPause(),
     onCamera: () => { const np3 = app.rig.nextPreset(); app.cameraPreset = np3 ? np3.name : app.cameraPreset; const l = app.rig.preset; hud.setCameraLabel && hud.setCameraLabel(l ? l.label : app.cameraPreset); },
   });
+  app.hud = hud; app.touch = touch;
   app.session = createMatchSession(app);
   app.walkout = createWalkout(app.sm, app.sfx);
+  // Во время 3D-выбега экраны меты скрываем, чтобы была видна сцена.
+  {
+    const _play = app.walkout.play.bind(app.walkout);
+    app.walkout.play = (o) => {
+      const el = document.getElementById('screenRoot');
+      if (el) el.style.visibility = 'hidden';
+      const done = o && typeof o.onDone === 'function' ? o.onDone : () => {};
+      return _play({ ...o, onDone: (...a) => { if (el) el.style.visibility = ''; done(...a); } });
+    };
+  }
   app.onMatchEnd = onMatchEnd;
   app.touch = touch;
   touch.ctrl && (touch.ctrl.ult = false);
@@ -353,7 +365,15 @@ function frame(now) {
   if (app.sm) { app.sm.update(dt); app.sm.render(); }
 }
 
+// PWA: оффлайн-кэш (sw.js) — регистрируем только если браузер позволяет.
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('[STREET FC] SW', e));
+  });
+}
+
 app.boot = boot;
+window.__sfc = app;
 boot().catch((err) => {
   const m = $('bootMsg');
   if (m) { m.textContent = `Ошибка запуска: ${err && err.message ? err.message : err}`; m.style.color = '#ff4a5a'; }

@@ -54,6 +54,7 @@
 .hud-bottom { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
 #hudRadar { width: 188px; height: 116px; border-radius: 12px; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5); opacity: 0.94; }
 @media (max-height: 560px) { #hudRadar { width: 148px; height: 92px; } .hud-od { top: 74px; } }
+@media (max-width: 520px) { .hud-team { display: none; } .hud-score { gap: 8px; padding: 5px 12px; } }
 
 /* ---- Touch controls ---- */
 #touchLayer { position: absolute; inset: 0; pointer-events: none; touch-action: none; }
