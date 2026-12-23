@@ -151,7 +151,7 @@ export function createMatchSession(app) {
 
   function startReplay(ev) {
     if (samples.length < 10) return;
-    const dur = Math.min(2.8, samples.length / REPLAY_HZ);
+    const dur = Math.min(1.7, samples.length / REPLAY_HZ);
     const from = Math.max(0, samples.length - Math.round(dur * REPLAY_HZ));
     lastReplay = samples.slice(from, samples.length);
     replay = { t: 0, dur, side: ev.team === 0 ? 1 : -1, idx: 0, kmh: Math.round((ev.speed || 0) * 3.6) };
@@ -169,7 +169,7 @@ export function createMatchSession(app) {
   }
 
   function applyReplay(dt) {
-    replay.t += dt * 0.45;
+    replay.t += dt * 0.62;
     if (replay.t >= replay.dur) { endReplay(); return; }
     const f = replay.t * REPLAY_HZ;
     const i0 = clamp(Math.floor(f), 0, lastReplay.length - 1);

@@ -234,7 +234,11 @@ export function createInputTouch(opts = {}) {
     const k = e.key.toLowerCase();
     if (down) keys.add(k); else keys.delete(k);
     if (!down) {
-      if (k === ' ') { fire('shoot', 0.55, held.keyFinesse || 0, ultReady); }
+      if (k === ' ') {
+        const heldMs = performance.now() - (held.keyShootAt || 0);
+        const charge = clamp(heldMs / CHARGE_MS, 0.08, 1);
+        fire('shoot', charge, held.keyFinesse || 0, ultReady && charge >= 1);
+      }
       if (k === 'x') { fire('pass', performance.now() - (held.keyPassAt || 0) >= HOLD_MS ? 1 : 0, 0); }
       if (k === 'c') { fire('tackle', performance.now() - (held.keyTackleAt || 0) >= HOLD_MS ? 1 : 0, 0); }
       if (k === 'v') fire('finta');
@@ -243,13 +247,18 @@ export function createInputTouch(opts = {}) {
       if (k === 'p') { if (opts.onPause) opts.onPause(); }
       if (k === 'r') { if (opts.onCamera) opts.onCamera(); }
     } else {
+      if (k === ' ') held.keyShootAt = performance.now();
       if (k === 'x') held.keyPassAt = performance.now();
       if (k === 'c') held.keyTackleAt = performance.now();
       if (k === 'q') held.keyFinesse = clamp((held.keyFinesse || 0) + 0.35, -1, 1);
       if (k === 'e') held.keyFinesse = clamp((held.keyFinesse || 0) - 0.35, -1, 1);
     }
   }
-  const kd = (e) => { if (e.target && /input|textarea/i.test(e.target.tagName)) return; onKey(e, true); };
+  const kd = (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(e.key.toLowerCase())) e.preventDefault();
+    onKey(e, true);
+  };
   const ku = (e) => onKey(e, false);
   window.addEventListener('keydown', kd);
   window.addEventListener('keyup', ku);
@@ -305,7 +314,8 @@ export function createInputTouch(opts = {}) {
         chargeWrap.classList.add('show');
       }
     }
-    ctrl.charge = held.shoot ? clamp((performance.now() - held.shoot.downAt) / CHARGE_MS, 0.08, 1) : 0.5;
+    // 0 while nothing is charging: the session uses charge > 0.05 to show the shot arc
+    ctrl.charge = held.shoot ? clamp((performance.now() - held.shoot.downAt) / CHARGE_MS, 0.08, 1) : 0;
     ctrl.finesse = held.shoot ? held.shoot.finesse : (held.keyFinesse || 0);
 
     if (pending) {

@@ -291,6 +291,11 @@ function beginSetPiece(state) {
   taker.facingAngle = dirToGoal > 0 ? 0 : Math.PI;
   taker.facing.x = Math.cos(taker.facingAngle); taker.facing.z = 0;
   state.ball.lastTouch = { team: f.against, playerId: taker.id, at: state.time };
+  state.possession = f.against;
+  state.pendingKick = null;
+  state.pendingShot = null;
+  // the set piece is always taken by the forward: hand him to the human controller
+  state.activeIdx[f.against] = 2;
   state.events.push({ type: 'setpiece', against: f.against, penalty: f.penalty, spot: f.spot });
   state.phase = 'play';
   state.foul = null;

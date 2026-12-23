@@ -12,10 +12,12 @@ export function nearestTouch(state) {
   const ball = state.ball;
   let best = null, bestD = Infinity;
   for (const p of state.players) {
-    if (p.state === PSTATE.SLIDE || p.state === PSTATE.RECOVER || p.state === PSTATE.STUN) continue;
+    // a sliding tackle still stretches a leg at the ball; only recovery/stun take the player out
+    if (p.state === PSTATE.RECOVER || p.state === PSTATE.STUN) continue;
     const d = vdistXZ(p.pos, ball.pos);
     const shield = p.ult.active === 'wall' && p.ult.timeLeft > 0 ? 0.45 : 0;
-    const radius = touchRadius(p) + shield;
+    const slideReach = p.state === PSTATE.SLIDE ? 0.3 : 0;
+    const radius = touchRadius(p) + shield + slideReach;
     const ballY = p.isGK ? 2.2 : 1.75;
     if (d <= radius && ball.pos.y <= ballY && d < bestD) { best = p; bestD = d; }
   }

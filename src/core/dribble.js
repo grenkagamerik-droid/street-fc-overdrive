@@ -79,9 +79,11 @@ export function microTouch(p, ball, opts = {}) {
   let dvz = (pz - ball.pos.z) / T;
   const cur = Math.hypot(ball.vel.x, ball.vel.z);
   const want = vlen({ x: dvx, y: 0, z: dvz });
-  // never teleport: limit correction to a reasonable touch impulse
+  // never teleport: cap the touch speed instead of dropping it (dropping froze
+  // the ball to half speed whenever the pocket outran the leg, i.e. every sprint)
   const maxTouch = 0.55 + (p.stats.drb - 60) * 0.012;
-  if (want > maxTouch * 14) dvx = dvz = 0;
+  const cap = maxTouch * 18;
+  if (want > cap) { const k = cap / want; dvx *= k; dvz *= k; }
   const blend = sprint ? 0.62 : 0.5 - (p.stats.drb - 60) * 0.004;
   ball.vel.x += (dvx - ball.vel.x) * clamp(blend, 0.2, 0.8);
   ball.vel.z += (dvz - ball.vel.z) * clamp(blend, 0.2, 0.8);
@@ -182,28 +184,22 @@ export function applyShotAssist(aim, from, goalSide, keeper, skill = 0.5) {
   const al = Math.hypot(aim.x, aim.z) || 1;
   const ux = aim.x / al, uz = aim.z / al;
   const lim = GOAL.halfWidth - 0.3;
-  const aimedAtGoal = dgx * ux > 0.5; // aim ray actually heads toward the goal plane
-  let z;
-  if (aimedAtGoal) {
-    const t = dgx / ux;
-    z = clamp(uz * t, -lim, lim);
-  } else {
-    // aim away from goal: pick the corner away from the keeper
-    z = keeper ? (keeper.pos.z >= 0 ? -1 : 1) * lim : 0;
-  }
-  if (keeper) {
-    const kz = clamp(keeper.pos.z, -GOAL.halfWidth, GOAL.halfWidth);
+  // where the raw aim ray crosses the goal plane (null if it does not head there)
+  const rayZ = dgx * ux > 0.5 ? (uz * dgx) / ux : null;
+  const onTarget = rayZ !== null && Math.abs(rayZ) <= GOAL.halfWidth - 0.05;
+  const kz = keeper ? clamp(keeper.pos.z, -GOAL.halfWidth, GOAL.halfWidth) : null;
+  const openSide = kz !== null ? (kz >= 0 ? -1 : 1) : (rayZ ? Math.sign(rayZ) : 1);
+  const open = openSide * lim;
+  let z = onTarget ? clamp(rayZ, -lim, lim) : open;
+  if (kz !== null) {
     // a keeper covers roughly this much of the frame once he dives, so any shot
-    // within that window is redirected to the side he is leaving open
+    // within that window is redirected to the corner he is leaving open
     const cover = 1.7 + (1 - clamp(skill, 0, 1)) * 0.3;
-    if (Math.abs(z - kz) < cover) {
-      const side = kz >= 0 ? -1 : 1;
-      z = clamp(kz + side * cover * 1.6, -lim, lim);
-    }
+    if (Math.abs(z - kz) < cover) z = open;
   }
   const tx = gx - from.x, tz = z - from.z;
   const tl = Math.hypot(tx, tz) || 1;
-  const w = aimedAtGoal ? 0.55 : 1;
+  const w = onTarget ? 0.8 : 1;
   const rx = ux * (1 - w) + (tx / tl) * w;
   const rz = uz * (1 - w) + (tz / tl) * w;
   const rl = Math.hypot(rx, rz) || 1;
