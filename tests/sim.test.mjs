@@ -1,5 +1,7 @@
 // Headless test suite (node tests/sim.test.mjs). Pure modules only — no DOM/three.
 import assert from 'node:assert/strict';
+import { test, summary } from './harness.mjs';
+import './ai.test.mjs';
 import { FIXED_DT, PITCH, GOAL, BALL, PLAYER, ARENAS, getArena } from '../src/core/constants.js';
 import { smoothDamp, vlen, vcross, clamp } from '../src/core/math.js';
 import { createBall, stepBall, ballSpeed, predictPlaneX } from '../src/core/physics.js';
@@ -8,12 +10,6 @@ import { createPlayer, stepPlayer, startSlide, detectFoul, PSTATE, maxSpeed, pla
 import { firstTouch, computePocket, microTouch, knockOn, computeShot, predictArc, attemptFinta, applyShotAssist, leadTarget } from '../src/core/dribble.js';
 import { createMatch, stepMatch, drainEvents, triggerUlt, resetKickoff } from '../src/core/matchEngine.js';
 
-let passed = 0, failed = 0;
-const failures = [];
-function test(name, fn) {
-  try { fn(); passed++; console.log('  ok  ' + name); }
-  catch (e) { failed++; failures.push({ name, error: e }); console.log('FAIL  ' + name + '\n      ' + (e && e.message)); }
-}
 const dt = FIXED_DT;
 
 // ---------------- Physics ----------------
@@ -331,8 +327,4 @@ test('buffer: shot pressed just before receiving the ball fires on contact', () 
 });
 
 // ---------------- Summary ----------------
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed) {
-  for (const f of failures) console.log(`  - ${f.name}: ${f.error && f.error.stack ? f.error.stack.split('\n').slice(0, 3).join(' | ') : f.error}`);
-  process.exit(1);
-}
+summary();

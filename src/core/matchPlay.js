@@ -25,6 +25,7 @@ export function nearestTouch(state) {
 export function handleBallContacts(state, dt) {
   const ball = state.ball;
   if (ball.inNet) return;
+  if (ball.noTouchUntil && state.time < ball.noTouchUntil) return;
   const p = nearestTouch(state);
   if (!p) return;
 
@@ -175,6 +176,7 @@ export function doPass(state, p, ctrl, through = false) {
   const loft = through && blocked ? 0.55 : 0;
   kickToward(ball, lt.dir, speed, { loft, dist: lt.dist });
   ball.lastTouch = { team: p.team, playerId: p.id, at: state.time };
+  ball.noTouchUntil = state.time + 0.22;
   state.possession = p.team;
   state.events.push({ type: 'pass', team: p.team, playerId: p.id, targetId: target.id, through, firstTime: !!ctrl.firstTime, x: p.pos.x, z: p.pos.z, lead: lt });
   if (through) addOverdrive(state, p.team, OVERDRIVE.perThroughPass);
@@ -205,6 +207,7 @@ export function doShot(state, p, ctrl) {
     topspin: shot.spinX,
   });
   ball.lastTouch = { team: p.team, playerId: p.id, at: state.time };
+  ball.noTouchUntil = state.time + 0.2;
   state.shots[p.team]++;
   state.events.push({
     type: 'shot', team: p.team, playerId: p.id, x: p.pos.x, z: p.pos.z,

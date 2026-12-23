@@ -167,6 +167,7 @@ function tick(state, dt, inputs) {
       stepPlayer(p, dt, c, evs);
       for (const e of evs) if (e.type === 'cut') state.events.push(e);
       if (ctrl && i === state.activeIdx[t]) handleActions(state, p, c, evs);
+      else if (c && c.intent) handleActions(state, p, c, evs);
     }
   }
   resolveBodies(state.players);
@@ -197,6 +198,7 @@ function updateIdle(state, dt) {
     }
   }
   resolveBodies(state.players);
+  for (const p of state.players) clampToPitch(p, PITCH.halfX, PITCH.halfZ, PLAYER.radius + 0.05);
   updateBallPhysics(state, dt);
 }
 
