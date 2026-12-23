@@ -1,7 +1,7 @@
 // STREET FC: OVERDRIVE — boot, screen router, game loop, rewards, settings.
 import { createSceneManager } from './render/sceneManager.js';
 import { buildArena } from './render/arenas.js';
-import { createCameraRig } from './render/cameraRig.js';
+import { createCameraRig, worldToScreen } from './render/cameraRig.js';
 import { createVFX } from './render/vfx.js';
 import { createWalkout } from './render/walkoutScene.js';
 import { createSoundEngine } from './audio/soundEngine.js';
@@ -305,7 +305,7 @@ async function boot() {
   });
   touch = createInputTouch({
     root: $('hud'),
-    onUlt: () => { /* ctrl.ult set inside inputTouch */ },
+    onUlt: () => { if (touch) touch.ctrl.ult = true; }, // control-cluster ULT button (tap), same path as #hudUlt
     onSwitch: () => app.session && app.session.nextPlayer && app.session.nextPlayer(),
     onPause: () => showPause(),
     onCamera: () => { const np3 = app.rig.nextPreset(); app.cameraPreset = np3 ? np3.name : app.cameraPreset; const l = app.rig.preset; hud.setCameraLabel && hud.setCameraLabel(l ? l.label : app.cameraPreset); },
@@ -373,6 +373,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 }
 
 app.boot = boot;
+app.worldToScreen = (v, w, h) => worldToScreen(app.sm.camera, v, w || window.innerWidth, h || window.innerHeight);
 window.__sfc = app;
 boot().catch((err) => {
   const m = $('bootMsg');

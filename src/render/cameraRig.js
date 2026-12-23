@@ -80,11 +80,16 @@ export function createCameraRig(camera) {
     const dir = clamp(attackMulSpring.value, -1, 1) >= 0 ? 1 : -1;
 
     // ---- Weighted focus + attack target 4.5 m toward the attacked goal.
+    // The ball drives the frame; the controlled player only pulls it when he is
+    // actually near the play (otherwise the ball slides out of the portrait frame).
     const mate = ctx.partner || actPos;
-    const atx = clamp(ballPos.x + dir * 4.5, -PITCH.halfX * 0.8, PITCH.halfX * 0.8);
+    const dAct = Math.hypot(actPos.x - ballPos.x, actPos.z - ballPos.z);
+    const wAct = 0.28 * clamp(1 - (dAct - 7) / 8, 0.25, 1);
+    const wBall = 0.52, wAtk = 0.2;
+    const atx = clamp(ballPos.x + dir * 4.5, -PITCH.halfX + 2.5, PITCH.halfX - 2.5);
     const atz = ballPos.z * 0.55;
-    focus.x += (0.52 * ballPos.x + 0.28 * actPos.x + 0.20 * atx - focus.x) * Math.min(1, d * 14);
-    focus.z += (0.52 * ballPos.z + 0.28 * actPos.z + 0.20 * atz - focus.z) * Math.min(1, d * 14);
+    focus.x += (wBall * ballPos.x + wAct * actPos.x + wAtk * atx - focus.x) * Math.min(1, d * 14);
+    focus.z += (wBall * ballPos.z + wAct * actPos.z + wAtk * atz - focus.z) * Math.min(1, d * 14);
     focus.y = 0.4 + ballPos.y * 0.5;
 
     // ---- Framing: bounding span of the key triangle around focus.
@@ -116,11 +121,11 @@ export function createCameraRig(camera) {
       const vd = smoothDamp(portraitDist, vWant, 0.7, d);
       const pe = Math.atan(preset.height * 0.95);
       desiredPos.x = clamp(focus.x - dir * Math.cos(pe) * vd * 0.7, -PITCH.halfX - 7, PITCH.halfX + 7);
-      desiredPos.z = focus.z + vd * 0.22 + 0.9;
+      desiredPos.z = focus.z + 0.6;
       desiredPos.y = Math.max(2.6, Math.sin(pe) * vd + 2.1);
-      desiredLook.x = focus.x + dir * (0.9 + span * 0.22);
-      desiredLook.y = focus.y + 0.05;
-      desiredLook.z = focus.z - 0.5;
+      desiredLook.x = focus.x + dir * (0.15 + span * 0.05);
+      desiredLook.y = focus.y - 0.2;
+      desiredLook.z = focus.z;
     } else {
       const horiz = Math.cos(elev) * dist;
       const vert = Math.sin(elev) * dist;

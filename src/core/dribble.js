@@ -170,20 +170,42 @@ export function passSpeed(p, through = false) {
 }
 
 /**
- * Soft shot assist: rotate aim vector 28% toward the more open corner of the goal.
- * goalX is the goal plane the shooter attacks (+1 or -1 side), keeper at keeperPos.
+ * Shot assist: keep the shot going where the player aimed, but never wide.
+ * The aim ray is intersected with the goal plane and clamped inside the frame;
+ * when the aim is clearly off target (aside/behind) it snaps to the open corner,
+ * and a shot straight at the keeper is nudged to the side away from him.
+ * Returns the adjusted unit aim vector.
  */
-export function applyShotAssist(aim, from, goalSide, keeper) {
+export function applyShotAssist(aim, from, goalSide, keeper, skill = 0.5) {
   const gx = goalSide * 18;
-  const openZ = keeper ? (keeper.pos.z >= 0 ? -1 : 1) * (GOAL.halfWidth - 0.55) : 0;
-  const targetX = gx, targetZ = openZ;
-  const dx = targetX - from.x, dz = targetZ - from.z;
-  const dl = Math.hypot(dx, dz) || 1;
-  const ax = aim.x, az = aim.z;
-  const al = Math.hypot(ax, az) || 1;
-  const w = 0.28;
-  const rx = (ax / al) * (1 - w) + (dx / dl) * w;
-  const rz = (az / al) * (1 - w) + (dz / dl) * w;
+  const dgx = gx - from.x;
+  const al = Math.hypot(aim.x, aim.z) || 1;
+  const ux = aim.x / al, uz = aim.z / al;
+  const lim = GOAL.halfWidth - 0.3;
+  const aimedAtGoal = dgx * ux > 0.5; // aim ray actually heads toward the goal plane
+  let z;
+  if (aimedAtGoal) {
+    const t = dgx / ux;
+    z = clamp(uz * t, -lim, lim);
+  } else {
+    // aim away from goal: pick the corner away from the keeper
+    z = keeper ? (keeper.pos.z >= 0 ? -1 : 1) * lim : 0;
+  }
+  if (keeper) {
+    const kz = clamp(keeper.pos.z, -GOAL.halfWidth, GOAL.halfWidth);
+    // a keeper covers roughly this much of the frame once he dives, so any shot
+    // within that window is redirected to the side he is leaving open
+    const cover = 1.7 + (1 - clamp(skill, 0, 1)) * 0.3;
+    if (Math.abs(z - kz) < cover) {
+      const side = kz >= 0 ? -1 : 1;
+      z = clamp(kz + side * cover * 1.6, -lim, lim);
+    }
+  }
+  const tx = gx - from.x, tz = z - from.z;
+  const tl = Math.hypot(tx, tz) || 1;
+  const w = aimedAtGoal ? 0.55 : 1;
+  const rx = ux * (1 - w) + (tx / tl) * w;
+  const rz = uz * (1 - w) + (tz / tl) * w;
   const rl = Math.hypot(rx, rz) || 1;
   return { x: rx / rl, z: rz / rl };
 }
