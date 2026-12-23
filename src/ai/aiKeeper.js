@@ -166,7 +166,10 @@ function trySave(state, gk, k, hit) {
   if (Math.sign(ball.vel.x) !== ownSign) return false; // must be moving at our goal
   if (k.state.parryCooldown > 0) return true;
 
-  if (speed < k.catchSpeed) {
+  // a shot hit straight at the keeper's body is held even when it is hit hard;
+  // only real dives (far from the body) end in a rebound
+  const comfortable = dz < reachZ * 0.6 && ball.pos.y < 1.6;
+  if (speed < k.catchSpeed || (comfortable && speed < k.catchSpeed * 1.75)) {
     k.state.holdingBall = true;
     k.state.holdTimer = 0.8;
     k.state.reacting = false;
@@ -179,9 +182,9 @@ function trySave(state, gk, k, hit) {
   // parry: away to the flank / over the bar, never to a striker's feet
   const side = hit.z >= 0 ? 1 : -1;
   const v = Math.max(9, speed * 0.42);
-  ball.vel.x = -Math.sign(ball.vel.x) * v * 0.55;
-  ball.vel.y = 4.2 + (ball.pos.y < 0.6 ? 1.2 : 0);
-  ball.vel.z = side * (7 + speed * 0.18);
+  ball.vel.x = -Math.sign(ball.vel.x) * v * 0.42;
+  ball.vel.y = 4.8 + (ball.pos.y < 0.6 ? 1.2 : 0);
+  ball.vel.z = side * (9 + speed * 0.22);
   ball.lastTouch = { team: gk.team, playerId: gk.id, at: state.time };
   k.state.parryCooldown = 0.35;
   k.state.reacting = false;

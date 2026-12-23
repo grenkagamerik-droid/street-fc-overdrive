@@ -77,11 +77,11 @@ export function createMatchSession(app) {
   let acc = 0;
   let lastReplay = null;
   let replay = null;
+  let lastShotInfo = null;
   let samples = [];
   let trailColor = 0x39f2ff;
   let ultAnnounced = [false, false];
   let manualAt = -10;
-
   const tmpArc = [];
   const tmpDir = new THREE.Vector3();
 
@@ -200,6 +200,7 @@ export function createMatchSession(app) {
       switch (e.type) {
         case 'shot': {
           const power = clamp((e.power ?? e.charge ?? 0.6), 0, 1);
+          lastShotInfo = { t: state.time, team: e.team, kmh: e.kmh || 0, ult: e.ult || null, x: e.x || 0, z: e.z || 0 };
           sfx.play('shot', { speed: power, volume: 0.75 + power * 0.25 });
           sm.addShake(0.25 + power * 0.5);
           if (e.team === 0) navigator.vibrate && app.settings().vibration && navigator.vibrate(15);
@@ -227,7 +228,13 @@ export function createMatchSession(app) {
           sm.addShake(0.9);
           if (app.settings().vibration) navigator.vibrate && navigator.vibrate([25, 30, 50]);
           arc.hide();
-          startReplay(e);
+          // only replay goals worth watching: long strikes, ults, wall-pass finishes (a tap-in replay is dead time)
+          {
+            const ls = lastShotInfo, fresh = !!ls && ls.team === e.team && state.time - ls.t < 3.5;
+            const dist = fresh ? Math.hypot(PITCH.halfX - Math.abs(ls.x), ls.z) : 0;
+            if (e.bonus > 1 || (fresh && (ls.ult || ls.kmh >= 95 || dist >= 11))) startReplay(e);
+            else state.phaseTimer = Math.min(state.phaseTimer, 1.0);
+          }
           break;
         case 'panna': sfx.play('kick', { speed: 0.7, volume: 0.8 }); vfx.shockwave('panna', state.ball.pos); hud.banner('ПАННА!', '+28% OVERDRIVE', 1100, 'good'); sm.addShake(0.35); break;
         case 'foul':

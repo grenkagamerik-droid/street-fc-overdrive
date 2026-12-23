@@ -183,7 +183,9 @@ export function applyShotAssist(aim, from, goalSide, keeper, skill = 0.5) {
   const dgx = gx - from.x;
   const al = Math.hypot(aim.x, aim.z) || 1;
   const ux = aim.x / al, uz = aim.z / al;
-  const lim = GOAL.halfWidth - 0.3;
+  // aim a little inside the post: the ball radius plus the post radius eats
+  // the last ~0.2 m, so a corner target at halfWidth-0.3 keeps clanging off the woodwork
+  const lim = GOAL.halfWidth - 0.55;
   // where the raw aim ray crosses the goal plane (null if it does not head there)
   const rayZ = dgx * ux > 0.5 ? (uz * dgx) / ux : null;
   const onTarget = rayZ !== null && Math.abs(rayZ) <= GOAL.halfWidth - 0.05;

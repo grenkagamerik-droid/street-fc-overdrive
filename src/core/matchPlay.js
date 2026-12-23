@@ -191,7 +191,9 @@ export function doShot(state, p, ctrl) {
   const goalSide = p.team === 0 ? 1 : -1;
   let dir = ctrl.dir && (ctrl.dir.x || ctrl.dir.z) ? ctrl.dir : p.facing;
   const gk = state.players.find((q) => q.team !== p.team && q.isGK);
-  dir = applyShotAssist(dir, p.pos, goalSide, gk, (p.stats.sho || 60) / 100);
+  // aim from the BALL, not the player: the ball sits up to 1.2 m ahead in the pocket,
+  // and solving the line from the feet bends every shot a few tenths off the corner
+  dir = applyShotAssist(dir, ball.pos, goalSide, gk, (p.stats.sho || 60) / 100);
   const charge = clamp(ctrl.charge ?? 0.5, 0, 1);
   const loft = clamp((ctrl.loft || 0) + 0.16 + charge * 0.34, 0, 1);
   const shot = computeShot(p, {

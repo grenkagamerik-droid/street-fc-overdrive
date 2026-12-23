@@ -15,9 +15,9 @@ function keeperCfg(profile) {
   return {
     reactionMin: (p.reactionMin ?? 0.13) + 0.05,
     reactionMax: (p.reactionMax ?? 0.18) + 0.07,
-    reach: 0.78 + skill * 0.17,
-    catchSpeed: 12 + skill * 5,
-    speedMult: 0.8 + skill * 0.12,
+    reach: 1.25 + skill * 0.40,
+    catchSpeed: 13 + skill * 5,
+    speedMult: 1.05 + skill * 0.15,
   };
 }
 
@@ -61,7 +61,9 @@ export function createFieldAI(opts = {}) {
       const ballSlow = Math.hypot(ball.vel.x, ball.vel.z) < 10;
       const weHave = !!(last && last.team === t && ballSlow);
 
-      let carrier = null, cbest = 2.7;
+      // a carrier must be CLOSE enough to actually dribble: with 2.7 m the AI thinks a player
+      // 2.5 m away has the ball, runs off to the goal, loses it, comes back — a dead-ball loop
+      let carrier = null, cbest = 1.7;
       for (const f of fields) {
         if (f.state === 'slide' || f.state === 'recover' || f.state === 'stun') continue;
         const d = vdistXZ(f.pos, ball.pos);
@@ -154,21 +156,29 @@ function chaserControl(self, state, p, c) {
   if (hasBall) {
     const gk = oppKeeper(state, p.team);
     const farSide = gk && gk.pos.z > 0 ? -1 : 1;
-    const aimZ = farSide * (GOAL.halfWidth - 0.55);
+    // curl shots bend ~0.3 m: aim inside the corner and spin the ball TOWARD it.
+    // The Magnus bend depends on the travel direction, so the spin sign must follow dirGoal
+    // (otherwise one team always curled its shots onto the post).
+    const curl = p.style === 'tech' ? 0.55 : 0;
+    const aimZ = farSide * (GOAL.halfWidth - 0.55 - (curl ? 0.5 : 0));
     const distGoal = Math.abs(c.goalX - p.pos.x);
     const base = { dir: { x: 0, z: 0 }, sprint: p.stamina > 26 && distGoal > 9, jockey: false, speedScale: 1 };
     const near = nearestOpponent(state, p, state.players);
     const pressed = near.d < 2.3;
+    if (vdistXZ(p.pos, ball.pos) > 1.25) {
+      // carrying means the ball is at our feet: go and collect it first
+      return { ...base, dir: dirTo(p.pos, ball.pos), sprint: p.stamina > 15 && distGoal > 4 };
+    }
     const mate = state.players.find((m) => m.id === c.supportId);
     const open = mate ? laneOpenness(state, p, mate) : 0;
 
     if (p.aiTimer <= 0 && Math.abs(p.pos.x - c.goalX) < 34) {
       // 1) shoot when in range and at a sensible angle
       const angleOk = Math.abs(p.pos.z) < 7.5 + skill * 1.5;
-      if (distGoal < tac.shotDist + skill * 3.5 && angleOk && p.cooldown <= 0) {
-        p.aiTimer = 1.2 - skill * 0.5;
+      if (distGoal < tac.shotDist + skill * 2.2 && angleOk && p.cooldown <= 0) {
+        p.aiTimer = 1.6 - skill * 0.4;
         const charge = clamp(0.42 + distGoal / 46, 0.45, 0.82);
-        const finesse = p.style === 'tech' ? 0.55 * farSide : 0;
+        const finesse = curl ? -curl * farSide * dirGoal : 0;
         return {
           ...base,
           dir: dirTo(p.pos, { x: c.goalX, z: aimZ }),
@@ -176,7 +186,12 @@ function chaserControl(self, state, p, c) {
           kickDir: dirTo(p.pos, { x: c.goalX, z: aimZ }),
         };
       }
-      // 2) pass out of pressure or into a better spot
+      // 2) knock-on to break away
+      if (p.stamina > 45 && distGoal > 14 && !pressed && rng() < 0.22 * tac.sprintBias) {
+        p.aiTimer = 1.4;
+        return { ...base, dir: dirTo(p.pos, { x: c.goalX, z: aimZ }), intent: 'knockon', kickDir: dirTo(p.pos, { x: c.goalX, z: aimZ }) };
+      }
+      // 3) pass out of pressure or into a better spot
       if (mate && open > 0.5 && (pressed || (mate.pos.x - p.pos.x) * dirGoal > 3.5 || distGoal > 22)) {
         if (rng() < tac.passBias + skill * 0.2) {
           p.aiTimer = 0.7 + rng() * 0.4;
@@ -189,15 +204,10 @@ function chaserControl(self, state, p, c) {
           };
         }
       }
-      // 3) finta when a defender stands in the way
+      // 4) finta when a defender stands in the way
       if (near.opp && near.d > 1.0 && near.d < 2.1 && p.stats.drb > 62 && rng() < 0.35 + skill * 0.4) {
         p.aiTimer = 1.6;
         return { ...base, dir: dirTo(p.pos, { x: c.goalX, z: aimZ }), intent: 'finta' };
-      }
-      // 4) knock-on to break away
-      if (p.stamina > 45 && distGoal > 14 && !pressed && rng() < 0.22 * tac.sprintBias) {
-        p.aiTimer = 1.4;
-        return { ...base, dir: dirTo(p.pos, { x: c.goalX, z: aimZ }), intent: 'knockon', kickDir: dirTo(p.pos, { x: c.goalX, z: aimZ }) };
       }
     }
     return { ...base, dir: dirTo(p.pos, { x: c.goalX - dirGoal * 2.0, z: aimZ * 0.55 }) };
