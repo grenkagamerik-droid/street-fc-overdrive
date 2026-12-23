@@ -24,6 +24,7 @@ export function createCameraRig(camera) {
   const posSpring = { value: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, vel: { x: 0, y: 0, z: 0 } };
   const lookSpring = { value: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
   const distSpring = { value: 22, vel: 0 };
+  const portraitDist = { value: 15, vel: 0 };
   const attackMulSpring = { value: 0, vel: 0 }; // smooth ownership flip (0.85 s)
   const fovSpring = { value: preset.fov, vel: 0 };
   const desiredPos = { x: 0, y: 0, z: 0 };
@@ -105,17 +106,33 @@ export function createCameraRig(camera) {
     wantDist = clamp(wantDist, preset.minDist, preset.maxDist);
     const dist = smoothDamp(distSpring, wantDist, 0.7, d);
 
+    // Portrait phones: broadcast framing squeezes the long pitch axis into the narrow
+    // screen width, so play is tiny with a dead band at the top. Look "up the pitch"
+    // instead — the attacked goal is at the top of the screen and players stay big.
+    const portrait = aspect < 0.95;
     const elev = Math.atan(preset.height);
-    const horiz = Math.cos(elev) * dist;
-    const vert = Math.sin(elev) * dist;
-    desiredPos.x = focus.x + dir * preset.lead * 0.35;
-    desiredPos.y = Math.max(2.4, vert + 1.6);
-    desiredPos.z = focus.z + horiz;
+    if (portrait) {
+      const vWant = clamp((span * 1.15 + 5.5) * (preset.distMul + 0.05), 10, 18);
+      const vd = smoothDamp(portraitDist, vWant, 0.7, d);
+      const pe = Math.atan(preset.height * 0.95);
+      desiredPos.x = clamp(focus.x - dir * Math.cos(pe) * vd * 0.7, -PITCH.halfX - 7, PITCH.halfX + 7);
+      desiredPos.z = focus.z + vd * 0.22 + 0.9;
+      desiredPos.y = Math.max(2.6, Math.sin(pe) * vd + 2.1);
+      desiredLook.x = focus.x + dir * (0.9 + span * 0.22);
+      desiredLook.y = focus.y + 0.05;
+      desiredLook.z = focus.z - 0.5;
+    } else {
+      const horiz = Math.cos(elev) * dist;
+      const vert = Math.sin(elev) * dist;
+      desiredPos.x = focus.x + dir * preset.lead * 0.35;
+      desiredPos.y = Math.max(2.4, vert + 1.6);
+      desiredPos.z = focus.z + horiz;
 
-    // Look slightly ahead of the ball toward the attacked goal so the goal stays framed.
-    desiredLook.x = focus.x + dir * preset.lead * (0.4 + span * 0.04);
-    desiredLook.y = focus.y + 0.35;
-    desiredLook.z = focus.z - 0.6;
+      // Look slightly ahead of the ball toward the attacked goal so the goal stays framed.
+      desiredLook.x = focus.x + dir * preset.lead * (0.4 + span * 0.04);
+      desiredLook.y = focus.y + 0.35;
+      desiredLook.z = focus.z - 0.6;
+    }
 
     // ---- Replay blend: low camera near the goal.
     if (replay) {

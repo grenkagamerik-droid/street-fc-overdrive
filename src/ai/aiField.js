@@ -13,11 +13,11 @@ function keeperCfg(profile) {
   const p = profile || HUMAN_TEAM_PROFILE;
   const skill = clamp(p.skill ?? 0.5, 0, 1);
   return {
-    reactionMin: (p.reactionMin ?? 0.13) + 0.02,
-    reactionMax: (p.reactionMax ?? 0.18) + 0.03,
-    reach: 0.95 + skill * 0.2,
-    catchSpeed: 14 + skill * 6,
-    speedMult: 0.86 + skill * 0.14,
+    reactionMin: (p.reactionMin ?? 0.13) + 0.05,
+    reactionMax: (p.reactionMax ?? 0.18) + 0.07,
+    reach: 0.78 + skill * 0.17,
+    catchSpeed: 12 + skill * 5,
+    speedMult: 0.8 + skill * 0.12,
   };
 }
 

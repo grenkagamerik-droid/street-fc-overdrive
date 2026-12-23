@@ -213,6 +213,7 @@ export function doShot(state, p, ctrl) {
   ball.lastTouch = { team: p.team, playerId: p.id, at: state.time };
   ball.noTouchUntil = state.time + 0.2;
   state.shots[p.team]++;
+  state.pendingShot = { team: p.team, at: state.time };
   if (shot.perfect) addOverdrive(state, p.team, OVERDRIVE.perFinesse);
   state.events.push({
     type: 'shot', team: p.team, playerId: p.id, x: p.pos.x, z: p.pos.z,

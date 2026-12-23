@@ -9,6 +9,7 @@ import { clamp, vdistXZ } from './core/math.js';
 import { createFieldAI } from './ai/aiField.js';
 import { HUMAN_TEAM_PROFILE, getBossProfile, applyBossProfile } from './ai/bossProfiles.js';
 import { createPlayerMesh, createBallMesh } from './render/playerMesh.js';
+import { createBallMarker } from './render/ballMarker.js';
 import { createShotArc, previewArc } from './render/shotArc.js';
 import { worldToScreen } from './render/cameraRig.js';
 import { computeSquad } from './meta/chemistry.js';
@@ -66,6 +67,7 @@ export function createMatchSession(app) {
   const arc = createShotArc(scene);
   const ballMeshObj = createBallMesh();
   scene.add(ballMeshObj.mesh);
+  const ballMarker = createBallMarker(scene);
   const ultTypeOf = (p) => (p && p.ult && p.ult.active) || null;
   let meshes = [];
   let state = null;
@@ -81,6 +83,7 @@ export function createMatchSession(app) {
   let manualAt = -10;
 
   const tmpArc = [];
+  const tmpDir = new THREE.Vector3();
 
   function clearMeshes() {
     for (const m of meshes) { scene.remove(m.group); if (m.dispose) m.dispose(); }
@@ -303,7 +306,13 @@ export function createMatchSession(app) {
     const hasBall = state.possession === 0 && !!active && !!lt && lt.playerId === state.activeIdx[0] && vdistXZ(active.pos, state.ball.pos) < 1.7;
     const ultReady = isUltReady(state, 0);
     const closeDef = !!active && !hasBall && vdistXZ(active.pos, state.ball.pos) < 3.2;
-    touch.update(dt, { hasBall, ultReady, closeDef, charging: hasBall && touch.ctrl.charge > 0.05 });
+    // Camera-relative input basis (screen right / screen up in world XZ).
+    const fwdTmp = app.sm.camera.getWorldDirection(tmpDir);
+    let bfx = fwdTmp.x, bfz = fwdTmp.z;
+    const bfl = Math.hypot(bfx, bfz) || 1;
+    bfx /= bfl; bfz /= bfl;
+    const basis = { fx: bfx, fz: bfz, rx: -bfz, rz: bfx };
+    touch.update(dt, { hasBall, ultReady, closeDef, basis, charging: hasBall && touch.ctrl.charge > 0.05 });
     const stick = touch.ctrl.dir && (touch.ctrl.dir.x || touch.ctrl.dir.z) ? touch.ctrl.dir : null;
     state.inputDir[0] = stick;
 
@@ -370,6 +379,7 @@ export function createMatchSession(app) {
     const ball = state.ball;
     ballMeshObj.mesh.position.set(ball.pos.x, ball.pos.y, ball.pos.z);
     const sp = Math.hypot(ball.vel.x, ball.vel.y, ball.vel.z);
+    ballMarker.update(ball, sp, time);
     if (sp > 0.4) {
       const w = ball.omega;
       ballMeshObj.mesh.rotation.x -= (ball.vel.z * dt) / BALL.R * 0.5 + (w.x || 0) * dt * 0.2;

@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const QUALITY = {
-  ultra: { dpr: 2, shadows: true, shadowSize: 2048, bloom: true, bloomStrength: 0.55, bloomRadius: 0.6, bloomThreshold: 0.82, antialias: true },
+  ultra: { dpr: 2, shadows: true, shadowSize: 2048, bloom: true, bloomStrength: 0.34, bloomRadius: 0.42, bloomThreshold: 0.9, antialias: true },
   standard: { dpr: 1.5, shadows: true, shadowSize: 1024, bloom: false, antialias: true },
   eco: { dpr: 1, shadows: false, shadowSize: 512, bloom: false, antialias: false },
 };
@@ -84,7 +84,7 @@ export function createSceneManager(canvas, opts = {}) {
     composer = new EffectComposer(renderer);
     renderPass = new RenderPass(scene, camera);
     composer.addPass(renderPass);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(state.width, state.height), 0.55, 0.6, 0.82);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(state.width, state.height), 0.34, 0.42, 0.9);
     composer.addPass(bloomPass);
     outputPass = new OutputPass();
     composer.addPass(outputPass);

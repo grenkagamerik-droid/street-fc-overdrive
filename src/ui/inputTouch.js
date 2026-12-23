@@ -259,25 +259,33 @@ export function createInputTouch(opts = {}) {
     if (typeof ctx.hasBall === 'boolean') hasBall = ctx.hasBall;
     if (typeof ctx.ultReady === 'boolean') ultReady = ctx.ultReady;
 
-    // stick → world direction. Camera sits at +z looking to -z: screen up = -z.
-    let dx = 0, dz = 0;
+    // stick → world direction, camera-relative so "up" always means "away from the camera"
+    // (broadcast portrait/landscape cameras and the portrait "up the pitch" camera all match).
+    let sx0 = 0, sy0 = 0;
     if (stick.active) {
       const dz0 = 0.16;
       const len = Math.hypot(stick.x, stick.y);
       if (len > dz0) {
         const k = Math.min(1, (len - dz0) / (1 - dz0)) / len;
-        dx = stick.x * k; dz = -stick.y * k;
+        sx0 = stick.x * k; sy0 = stick.y * k;
       }
     }
-    // keyboard merge
-    let kx = 0, kz = 0;
+    // keyboard merge (screen space: arrows/WASD are screen-relative too)
+    let kx = 0, ky = 0;
     if (keys.has('arrowleft') || keys.has('a')) kx -= 1;
     if (keys.has('arrowright') || keys.has('d')) kx += 1;
-    if (keys.has('arrowup') || keys.has('w')) kz -= 1;
-    if (keys.has('arrowdown') || keys.has('s')) kz += 1;
-    const kl = Math.hypot(kx, kz);
-    if (kl > 0) { dx = kx / kl; dz = kz / kl; }
-    ctrl.dir.x = dx; ctrl.dir.z = dz;
+    if (keys.has('arrowup') || keys.has('w')) ky -= 1;
+    if (keys.has('arrowdown') || keys.has('s')) ky += 1;
+    const kl = Math.hypot(kx, ky);
+    if (kl > 0) { sx0 = kx / kl; sy0 = ky / kl; }
+    const bas = ctx.basis;
+    if (bas) {
+      // screen up (sy0 < 0) = camera forward; screen right = camera right
+      ctrl.dir.x = bas.rx * sx0 - bas.fx * sy0;
+      ctrl.dir.z = bas.rz * sx0 - bas.fz * sy0;
+    } else {
+      ctrl.dir.x = sx0; ctrl.dir.z = sy0;
+    }
 
     const sprintHeld = !!held.sprint || keys.has('shift');
     const userHolding = !!held.shoot || keys.has(' ');

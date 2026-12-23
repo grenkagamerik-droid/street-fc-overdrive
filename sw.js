@@ -1,5 +1,5 @@
 // STREET FC: OVERDRIVE — Service Worker (cache-first static, network-first navigation/unpkg)
-const CACHE_VERSION = 'sfc-v1';
+const CACHE_VERSION = 'sfc-v2';
 const CACHE_NAME = CACHE_VERSION;
 const RUNTIME_CACHE = CACHE_VERSION + '-runtime';
 
@@ -36,9 +36,14 @@ const PRECACHE_URLS = [
   './src/render/playerMesh.js',
   './src/render/sceneManager.js',
   './src/render/shotArc.js',
+  './src/render/ballMarker.js',
   './src/render/vfx.js',
+  './src/render/walkoutScene.js',
   './src/ui/hudController.js',
-  './src/ui/inputTouch.js'
+  './src/ui/inputTouch.js',
+  './src/ui/menuScreens.js',
+  './src/ui/shopScreen.js',
+  './src/ui/squadScreen.js'
 ];
 
 const INDEX_URL = new URL('./index.html', self.registration.scope).href;
@@ -68,26 +73,21 @@ function isCacheable(response) {
   return Boolean(response) && (response.ok || response.type === 'opaque');
 }
 
-// Cache-first with background revalidation (stale-while-revalidate).
-async function cacheFirst(request) {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request, { ignoreVary: true });
-  const network = fetch(request)
-    .then((response) => {
-      if (isCacheable(response)) {
-        cache.put(request, response.clone()).catch(() => {});
-      }
-      return response;
-    })
-    .catch(() => null);
-
-  if (cached) {
-    // Refresh in the background without blocking the response.
-    return cached;
+// Network-first for app code (so a deploy is picked up on the next load), cache fallback offline.
+async function assetHandler(request) {
+  try {
+    const response = await fetch(request);
+    if (isCacheable(response)) {
+      const cache = await caches.open(CACHE_NAME);
+      cache.put(request, response.clone()).catch(() => {});
+    }
+    return response;
+  } catch (err) {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request, { ignoreVary: true });
+    if (cached) return cached;
+    return new Response('Offline', { status: 503, statusText: 'Offline' });
   }
-  const response = await network;
-  if (response) return response;
-  return new Response('Offline', { status: 503, statusText: 'Offline' });
 }
 
 // Network-first for navigation: fall back to the cached app shell.
@@ -148,7 +148,7 @@ self.addEventListener('fetch', (event) => {
     if (request.mode === 'navigate') {
       event.respondWith(navigationHandler(request));
     } else {
-      event.respondWith(cacheFirst(request));
+      event.respondWith(assetHandler(request));
     }
     return;
   }
