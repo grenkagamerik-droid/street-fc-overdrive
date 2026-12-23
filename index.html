@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0d14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>STREET FC: OVERDRIVE</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0d14'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23f4f6fb'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23111420'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/main.css" />
+  <link rel="stylesheet" href="css/hud.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="gl"></canvas>
+
+    <!-- ======== In-match HUD ======== -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="hud-score">
+          <span class="hud-team home">YOUR SQUAD</span>
+          <span id="hudScoreHome" class="hud-num">0</span>
+          <span class="hud-sep">:</span>
+          <span id="hudScoreAway" class="hud-num">0</span>
+          <span class="hud-team away">RIVALS</span>
+        </div>
+        <div id="hudClock" class="hud-clock">0:00</div>
+        <div id="hudPhase" class="hud-phase"></div>
+      </div>
+
+      <div class="hud-od">
+        <div class="hud-od-label">OVERDRIVE <span id="hudOdPct">0%</span></div>
+        <div class="hud-od-bar"><div id="hudOdFill" class="hud-od-fill"></div></div>
+        <button id="hudUlt" class="hud-ult-btn">УЛЬТА</button>
+      </div>
+
+      <div class="hud-top-right">
+        <button id="hudCamBtn" data-label="КАМЕРА" class="hud-chip"><span id="hudCamLabel">ТВ ПРО</span></button>
+        <button id="hudPause" class="hud-chip">II</button>
+      </div>
+
+      <div id="hudBanner" class="hud-banner">
+        <div id="hudBannerTitle"></div>
+        <div id="hudBannerSub"></div>
+      </div>
+
+      <div id="hudReplay" class="hud-replay">
+        <div class="hud-replay-tag">REPLAY</div>
+        <div id="hudReplayInfo" class="hud-replay-info"></div>
+        <button data-act="skip" class="hud-chip">ПРОПУСТИТЬ ▶▶</button>
+      </div>
+
+      <div id="hudArrows"></div>
+
+      <div class="hud-bottom">
+        <canvas id="hudRadar" width="188" height="116"></canvas>
+      </div>
+
+      <!-- ======== Touch controls ======== -->
+      <div id="touchLayer">
+        <div id="stickZone" class="stick-zone">
+          <div id="stickBase" class="stick-base"><div id="stickKnob" class="stick-knob"></div></div>
+        </div>
+        <button class="hud-btn btn-pass" data-btn="pass">ПАС</button>
+        <button class="hud-btn btn-shoot" data-btn="shoot">УДАР</button>
+        <button class="hud-btn btn-sprint" data-btn="sprint">РЫВОК</button>
+        <button class="hud-btn btn-tackle" data-btn="tackle">ОТБОР</button>
+        <button class="hud-btn btn-finta" data-btn="finta">ФИНТ</button>
+        <button class="hud-btn btn-ult" data-btn="ult">ULT</button>
+        <button class="hud-btn btn-sw" data-btn="sw">СМЕНА</button>
+        <div id="chargeWrap" class="charge-wrap"><div id="chargeBar" class="charge-bar"><div id="chargeFill" class="charge-fill low"></div></div></div>
+      </div>
+    </div>
+
+    <!-- ======== Screens (filled by ui modules) ======== -->
+    <div id="screenRoot" class="screens"></div>
+    <div id="modalRoot" class="modal-root"></div>
+    <div id="toastRoot" class="toast-root"></div>
+
+    <div id="boot" class="boot">
+      <div class="boot-logo">STREET FC</div>
+      <div class="boot-sub">OVERDRIVE</div>
+      <div class="boot-bar"><div id="bootFill" class="boot-fill"></div></div>
+      <div id="bootMsg" class="boot-msg">Загрузка движка…</div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
