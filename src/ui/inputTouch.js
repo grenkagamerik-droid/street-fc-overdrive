@@ -22,7 +22,7 @@ const PORTRAIT_LAYOUT = {
   stick: { x: 0.18, y: 0.7, scale: 1, lefty: false },
   pass: { x: 0.74, y: 0.8 }, shoot: { x: 0.86, y: 0.7 },
   sprint: { x: 0.88, y: 0.87 }, tackle: { x: 0.89, y: 0.55 },
-  finta: { x: 0.7, y: 0.65 }, ult: { x: 0.88, y: 0.3 }, sw: { x: 0.93, y: 0.95 },
+  finta: { x: 0.7, y: 0.65 }, ult: { x: 0.88, y: 0.3 }, sw: { x: 0.62, y: 0.92 },
 };
 
 function defaultLayout() {
