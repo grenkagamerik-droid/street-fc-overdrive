@@ -9,20 +9,22 @@ const HOLD_MS = 200;          // pass-through / slide / knock-on threshold
 const CHARGE_MS = 750;        // full shot power
 const LAYOUT_KEY = 'sfc.hud.layout.v2';
 
+// Landscape / tablet: same idea — the action cluster hugs the bottom-right corner,
+// leaving the pitch, the goal and the ball free above 60% of the height.
 const DEFAULT_LAYOUT = {
-  stick: { x: 0.16, y: 0.72, scale: 1, lefty: false },
-  pass: { x: 0.84, y: 0.66 }, shoot: { x: 0.9, y: 0.44 },
-  sprint: { x: 0.7, y: 0.82 }, tackle: { x: 0.68, y: 0.55 },
-  finta: { x: 0.6, y: 0.7 }, ult: { x: 0.88, y: 0.24 }, sw: { x: 0.9, y: 0.86 },
+  stick: { x: 0.14, y: 0.74, scale: 1, lefty: false },
+  shoot: { x: 0.8, y: 0.7 }, pass: { x: 0.84, y: 0.9 },
+  sprint: { x: 0.93, y: 0.9 }, tackle: { x: 0.93, y: 0.7 },
+  finta: { x: 0.66, y: 0.7 }, ult: { x: 0.88, y: 0.24 }, sw: { x: 0.72, y: 0.9 },
 };
 
-// Portrait phones are narrow: push the action cluster to the right/bottom edges
-// so the centre circle, the ball and the goal stay clear of the thumbs.
+// Portrait phones are narrow: the whole action cluster is folded into the bottom-right
+// corner (y >= 0.64) so the ball, the duel and the goal stay in the clean upper 2/3.
 const PORTRAIT_LAYOUT = {
-  stick: { x: 0.18, y: 0.7, scale: 1, lefty: false },
-  pass: { x: 0.74, y: 0.8 }, shoot: { x: 0.86, y: 0.7 },
-  sprint: { x: 0.88, y: 0.87 }, tackle: { x: 0.89, y: 0.55 },
-  finta: { x: 0.7, y: 0.65 }, ult: { x: 0.88, y: 0.3 }, sw: { x: 0.62, y: 0.92 },
+  stick: { x: 0.16, y: 0.8, scale: 1, lefty: false },
+  shoot: { x: 0.85, y: 0.78 }, pass: { x: 0.68, y: 0.88 },
+  sprint: { x: 0.9, y: 0.9 }, tackle: { x: 0.9, y: 0.64 },
+  finta: { x: 0.67, y: 0.72 }, ult: { x: 0.88, y: 0.3 }, sw: { x: 0.5, y: 0.93 },
 };
 
 function defaultLayout() {

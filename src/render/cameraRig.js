@@ -109,9 +109,17 @@ export function createCameraRig(camera) {
       // which put the ball ~6% lower in the frame than designed.
       const backWant = clamp(8.2 + Math.min(span, 6) * 0.32, 8.2, 10.2) * (preset.distMul + 0.06);
       const back = smoothDamp(portraitDist, backWant, 0.55, d);
-      desiredPos.x = clamp(ballPos.x - dir * back, -PITCH.halfX - 11, PITCH.halfX + 11);
+      // Lead the rig by the carrier's velocity: the position spring trails a 7 m/s run by
+      // ~1.4 m, which let the ball slide away from the frame centre.
+      const bvx = ball && ball.vel ? ball.vel.x : 0;
+      const avx = act && act.vel ? act.vel.x : 0;
+      const leadX = Math.abs(avx) > Math.abs(bvx) ? avx : bvx;
+      desiredPos.x = clamp(ballPos.x + leadX * 0.16 - dir * back, -PITCH.halfX - 11, PITCH.halfX + 11);
       desiredPos.y = back * 0.62;
-      desiredPos.z = focus.z;
+      // The rig looks along the attack axis, so the ball's SCREEN x is driven by z:
+      // anchoring z to the ball (with a 30% pull toward the controlled player so he
+      // does not leave the frame) keeps it centred instead of at 27-41% of the width.
+      desiredPos.z = ballPos.z + (focus.z - ballPos.z) * 0.3;
     } else {
       const vfov = (preset.fov * Math.PI) / 180;
       const aspectComp = clamp(1.34 / aspect, 1.0, 1.56); // portrait phones pull back
@@ -140,7 +148,9 @@ export function createCameraRig(camera) {
       const rp = replayPose(ballPos, replayGoalSide);
       desiredLook.x = rp.look.x; desiredLook.y = rp.look.y; desiredLook.z = rp.look.z;
     } else if (portrait) {
-      const pitch = Math.atan(0.62) - 0.175;
+      // Pitch (atan(0.62) - 5 deg below the ball angle) puts the ball at ~58% of the
+      // height, just above the button cluster, crossbar still ~15-20% from the top.
+      const pitch = Math.atan(0.62) - 0.085;
       const L = 13;
       desiredLook.x = p.x + dir * Math.cos(pitch) * L;
       desiredLook.y = p.y - Math.sin(pitch) * L;
