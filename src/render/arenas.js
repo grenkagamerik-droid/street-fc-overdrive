@@ -321,6 +321,12 @@ export function buildArena(scene, preset, baseLights) {
     group, preset: p, goals, boards,
     update,
     kickNet(side, speed = 10) { if (side in netSways) netSways[side] = Math.min(1, Math.max(netSways[side], speed / 26)); },
+    // Portrait rig backs up behind a goal line when the ball is deep; hide that
+    // goal's frame so its crossbar/net don't slice across the ball on screen.
+    cutGoals(camX) {
+      goals[-1].group.visible = camX > -PITCH.halfX - 0.4;
+      goals[1].group.visible = camX < PITCH.halfX + 0.4;
+    },
     dispose() {
       scene.remove(group);
       for (const d of disposables) if (d && d.dispose) d.dispose();

@@ -415,7 +415,7 @@ export function createMatchSession(app) {
       vfx.update(dt);
     }
     if (app.arenaCtl && app.arenaCtl.update) app.arenaCtl.update(dt, time);
-    rig.update(dt > 0 ? dt : 1 / 240, updateCtx());
+    rig.update(dt > 0 ? dt : 1 / 240, updateCtx()); if (app.arenaCtl && app.arenaCtl.cutGoals) app.arenaCtl.cutGoals(sm.camera.position.x);
     const W = sm.state.width, H = sm.state.height;
     hud.update(dt, { state, camera: { w: W, h: H }, project: (v) => worldToScreen(sm.camera, v, W, H) });
     hud.setUltReady(isUltReady(state, 0));
