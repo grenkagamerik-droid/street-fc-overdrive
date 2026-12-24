@@ -328,7 +328,7 @@ export function createWalkout(sceneMgr, sfx) {
     });
     playerMesh = mesh;
     group.add(mesh.group);
-    runner = { pos: { x: 0, z: START_Z }, vel: { x: 0, z: 0 }, facingAngle: 0, state: 'run', sprinting: true, ult: { active: null } };
+    runner = { pos: { x: 0, z: START_Z }, vel: { x: 0, z: 0 }, facingAngle: Math.PI / 2, state: 'run', sprinting: true, ult: { active: null } };
     mesh.update(0, runner, 0);
     buildOverlay(player, rarityKey);
     time = 0;

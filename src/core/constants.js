@@ -127,7 +127,7 @@ export const PLAYER = Object.freeze({
   leadDistWalk: 0.65,
   leadDistSprint: 1.25,
   touchPredictTime: 0.18,
-  strideLength: 1.35,
+  strideLength: 1.8,
   baseSpeed: 6.2,
   sprintMult: 1.34,
   accel: 18,

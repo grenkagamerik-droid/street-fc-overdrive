@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pose sheet</title>
+<style>
+  html, body { margin: 0; background: #0d1220; color: #cfe0ff; font: 12px/1.4 system-ui, sans-serif; }
+  #labels { display: flex; padding: 4px 0 8px; }
+  #labels div { flex: 1 1 0; text-align: center; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="labels"></div>
+<script type="module">
+import * as THREE from 'three';
+import { createPlayerMesh } from '../src/render/playerMesh.js';
+
+const view = new URLSearchParams(location.search).get('view') || 'side';
+const W = 1600, H = 520;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1220);
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x33405a, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(6, 12, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 8, bottom: -8 });
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshStandardMaterial({ color: 0x1f4a2c, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const cam = new THREE.PerspectiveCamera(38, W / H, 0.1, 200);
+const side = view === 'side';
+if (side) { cam.position.set(11.5, 1.5, 0); cam.lookAt(0, 0.95, 0); }
+else { cam.position.set(-5.5, 3.4, -11); cam.lookAt(0, 0.95, 0); }
+
+const poses = [
+  { label: 'idle', state: 'idle', vel: 0, phase: 0, frames: 150 },
+  { label: 'run p0', state: 'run', vel: 6.0, phase: 0.0, frames: 170 },
+  { label: 'run p1', state: 'run', vel: 6.0, phase: 1.57, frames: 170 },
+  { label: 'run p2', state: 'run', vel: 6.0, phase: 3.14, frames: 170 },
+  { label: 'run p3', state: 'run', vel: 6.0, phase: 4.71, frames: 170 },
+  { label: 'sprint', state: 'run', vel: 8.4, phase: 0.9, sprint: true, frames: 170 },
+  { label: 'jockey', state: 'jockey', vel: 2.2, phase: 0.0, frames: 150 },
+  { label: 'kick charge', state: 'charge', vel: 0, phase: 0, frames: 120 },
+  { label: 'tackle', state: 'tackle', vel: 5.5, phase: 0, frames: 30 },
+  { label: 'slide', state: 'slide', vel: 7.5, phase: 0, frames: 60 },
+  { label: 'stun', state: 'stun', vel: 0, phase: 0, frames: 90 },
+  { label: 'down', state: 'down', vel: 0, phase: 0, frames: 90 },
+  { label: 'keeper idle', state: 'idle', vel: 0, gk: true, phase: 0, frames: 150 },
+  { label: 'keeper run', state: 'run', vel: 3.5, gk: true, phase: 0.9, frames: 170 },
+];
+
+const spacing = 1.35;
+const half = (poses.length - 1) / 2;
+const labels = document.getElementById('labels');
+const items = poses.map((pose, i) => {
+  const mesh = createPlayerMesh({ id: i, team: i % 2, role: pose.gk ? 'GK' : 'FW', isGK: !!pose.gk, look: { skin: i % 5, hair: i % 5 } });
+  const off = (i - half) * spacing;
+  // side camera: row along Z, players face -Z (screen right, profile view)
+  // back camera: row along X, players face +Z (away from camera)
+  if (side) mesh.group.position.set(0, 0, -off); else mesh.group.position.set(off, 0, 0);
+  scene.add(mesh.group);
+  const d = document.createElement('div');
+  d.textContent = pose.label;
+  labels.appendChild(d);
+  const p = {
+    pos: { x: mesh.group.position.x, z: mesh.group.position.z },
+    vel: side ? { x: 0, z: -pose.vel } : { x: 0, z: pose.vel },
+    facingAngle: side ? -Math.PI / 2 : Math.PI / 2,
+    state: pose.state,
+    sprinting: !!pose.sprint,
+  };
+  mesh.anim.phase = pose.phase;
+  for (let f = 0; f < pose.frames; f++) mesh.update(1 / 120, p, f / 120);
+  mesh.update(1 / 240, p, 2);
+  return { mesh, p, pose };
+});
+renderer.render(scene, cam);
+window.__sheet = { ready: true, fps: 0, poses: items.map((it) => ({ label: it.pose.label, phase: +it.mesh.anim.phase.toFixed(2), y: +it.mesh.group.children[0].position.y.toFixed(2) })) };
+</script>
+</body>
+</html>

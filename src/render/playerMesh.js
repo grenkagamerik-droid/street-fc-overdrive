@@ -1,9 +1,11 @@
-// PlayerMesh — sculpted procedural street footballers with a procedural run/slide/tackle
-// animation layer. No external models needed; glbStudio can swap the visual later.
+// PlayerMesh — procedural street footballers on a jointed rig (pelvis → spine → head,
+// hip → knee → ankle, shoulder → elbow) with a procedural run / idle / jockey / kick /
+// slide / stun / down animation layer. Mesh forward is local +Z.
 // createPlayerMesh(opts) -> { group, update(dt, player, time), setActive, setCandidate, setUlt, dispose }
 
 import * as THREE from 'three';
 import { PSTATE } from '../core/playerPhysics.js';
+import { PLAYER } from '../core/constants.js';
 
 const TEAM_COLORS = [
   { shirt: 0x2f6bff, trim: 0x9cc4ff, shorts: 0x101828, boots: 0xffd24a },
@@ -15,23 +17,23 @@ const GK_COLORS = [
 ];
 const SKINS = [0xf2c9a0, 0xd9a066, 0xa9713f, 0x6f4a2a, 0x4a2f1c];
 const HAIRS = [0x1a1a1f, 0x3b2416, 0xb98b3a, 0xe8e8ee, 0x8b2f2f];
+const TAU = Math.PI * 2;
+// Rig lengths (body space, ground at y = 0): thigh 0.44, shin 0.42, ankle 0.08.
+const THIGH = 0.44, SHIN = 0.42, LEG = THIGH + SHIN;
+const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
+const damp = (cur, target, k) => cur + (target - cur) * k;
 
 function mat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.72, metalness: opts.metal ?? 0.05, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.ei ?? 0 });
 }
 
-function limb(radius, length, material, bootColor) {
+/** A limb segment hanging down from its joint origin. */
+function limb(radius, length, material) {
   const g = new THREE.Group();
   const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 4, 8), material);
   mesh.position.y = -length / 2;
   mesh.castShadow = true;
   g.add(mesh);
-  if (bootColor !== undefined) {
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.2, radius * 1.3, radius * 3.4), mat(bootColor, { rough: 0.5 }));
-    boot.position.set(0, -length, radius * 0.7);
-    boot.castShadow = true;
-    g.add(boot);
-  }
   return g;
 }
 
@@ -42,93 +44,113 @@ export function createPlayerMesh(opts = {}) {
   const look = opts.look || {};
   const skin = SKINS[(look.skin ?? (opts.id ?? 0)) % SKINS.length];
   const hair = HAIRS[(look.hair ?? (opts.id ?? 0) + 1) % HAIRS.length];
-  const rarity = opts.rarity ?? 0; // 0..4 — Icon gets a golden aura
+  const rarity = opts.rarity ?? 0;
 
   const root = new THREE.Group();
   root.name = 'player:' + (opts.id ?? 0);
-  const body = new THREE.Group(); // everything that leans/bobs
+  const body = new THREE.Group(); // pivot at the feet: leans and falls
   root.add(body);
 
   const skinMat = mat(skin, { rough: 0.62 });
   const shirtMat = mat(pal.shirt, { rough: 0.68 });
   const trimMat = mat(pal.trim, { rough: 0.5, emissive: pal.trim, ei: 0.12 });
   const shortsMat = mat(pal.shorts, { rough: 0.8 });
+  const bootMat = mat(pal.boots, { rough: 0.45, metal: 0.15 });
   const glowMats = [shirtMat, trimMat];
 
-  // Scale by role: GK slightly taller, FW leaner.
-  const scale = isGK ? 1.08 : opts.role === 'DF' ? 1.04 : 1.0;
-  body.scale.setScalar(scale);
+  body.scale.setScalar(isGK ? 1.08 : opts.role === 'DF' ? 1.04 : 1.0);
 
-  // ---- Torso (tapered capsule + chest plate)
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.4, 6, 12), shirtMat);
-  torso.scale.set(1.15, 1, 0.78);
-  torso.position.y = 1.16;
-  torso.castShadow = true;
-  body.add(torso);
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.2, 0.1), trimMat);
-  chest.position.set(0, 1.3, 0.21);
-  body.add(chest);
-
-  // ---- Hips & shorts
-  const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.12, 4, 10), shortsMat);
-  hips.scale.set(1.1, 1, 0.85);
-  hips.position.y = 0.86;
+  // ---- Pelvis (hips of the rig, shorts)
+  const pelvis = new THREE.Group();
+  pelvis.position.y = 0.96;
+  body.add(pelvis);
+  const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.215, 0.1, 4, 10), shortsMat);
+  hips.scale.set(1.12, 1, 0.86);
   hips.castShadow = true;
-  body.add(hips);
+  pelvis.add(hips);
 
-  // ---- Head
+  // ---- Spine: torso, chest trim, head
+  const spine = new THREE.Group();
+  spine.position.y = 0.02;
+  pelvis.add(spine);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.42, 6, 12), shirtMat);
+  torso.scale.set(1.16, 1, 0.78);
+  torso.position.y = 0.3;
+  torso.castShadow = true;
+  spine.add(torso);
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.05), trimMat);
+  chest.position.set(0, 0.42, 0.2);
+  spine.add(chest);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.1, 10), skinMat);
+  neck.position.y = 0.56;
+  spine.add(neck);
   const head = new THREE.Group();
-  head.position.y = 1.62;
-  body.add(head);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 14), skinMat);
+  head.position.y = 0.63;
+  spine.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 14), skinMat);
   skull.scale.set(0.95, 1.08, 0.95);
+  skull.position.y = 0.1;
   skull.castShadow = true;
   head.add(skull);
-  const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(hair, { rough: 0.9 }));
-  hairMesh.position.y = 0.02;
+  const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.195, 14, 10, 0, TAU, 0, Math.PI * 0.55), mat(hair, { rough: 0.9 }));
+  hairMesh.position.y = 0.115;
   head.add(hairMesh);
   if (look.hairStyle === 'mohawk') {
     const moh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.34), mat(hair));
-    moh.position.y = 0.24;
+    moh.position.y = 0.34;
     head.add(moh);
   }
 
-  // ---- Arms
-  const armL = limb(0.075, 0.62, skinMat);
-  armL.position.set(-0.33, 1.42, 0);
-  const armR = limb(0.075, 0.62, skinMat);
-  armR.position.set(0.33, 1.42, 0);
-  const sleeveL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.16, 4, 8), shirtMat);
-  sleeveL.position.y = -0.1;
-  armL.add(sleeveL);
-  const sleeveR = sleeveL.clone();
-  armR.add(sleeveR);
-  body.add(armL, armR);
+  // ---- Arms: shoulder → elbow → fist
+  const arms = [];
+  for (let i = 0; i < 2; i++) {
+    const sx = i === 0 ? -1 : 1;
+    const sh = new THREE.Group();
+    sh.position.set(sx * 0.295, 0.44, 0);
+    spine.add(sh);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.13, 4, 8), shirtMat);
+    sleeve.position.y = -0.1;
+    sleeve.castShadow = true;
+    sh.add(sleeve);
+    sh.add(limb(0.068, 0.28, skinMat));
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.28;
+    sh.add(elbow);
+    elbow.add(limb(0.06, 0.26, skinMat));
+    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), skinMat);
+    fist.position.y = -0.27;
+    fist.castShadow = true;
+    elbow.add(fist);
+    arms.push({ sh, elbow, sx });
+  }
 
-  // ---- Legs (hip pivot → thigh, knee pivot → shin + boot)
+  // ---- Legs: hip → knee → ankle → boot
   const legs = [];
-  for (const sx of [-1, 1]) {
+  for (let i = 0; i < 2; i++) {
+    const sx = i === 0 ? -1 : 1;
     const hip = new THREE.Group();
-    hip.position.set(sx * 0.15, 0.82, 0);
-    const thigh = limb(0.105, 0.42, skinMat);
-    hip.add(thigh);
-    const shortLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.1, 4, 8), shortsMat);
-    shortLeg.position.y = -0.12;
-    thigh.add(shortLeg);
+    hip.position.set(sx * 0.145, -0.02, 0);
+    pelvis.add(hip);
+    hip.add(limb(0.1, THIGH, skinMat));
+    const shortLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.122, 0.16, 4, 8), shortsMat);
+    shortLeg.position.y = -0.1;
+    shortLeg.castShadow = true;
+    hip.add(shortLeg);
     const knee = new THREE.Group();
-    knee.position.y = -0.42;
+    knee.position.y = -THIGH;
     hip.add(knee);
-    const shin = limb(0.085, 0.42, skinMat);
-    knee.add(shin);
-    const sock = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.16, 4, 8), trimMat);
-    sock.position.y = -0.26;
-    shin.add(sock);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.34), mat(pal.boots, { rough: 0.45, metal: 0.15 }));
-    boot.position.set(0, -0.44, 0.08);
+    knee.add(limb(0.082, SHIN, skinMat));
+    const sock = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.26, 4, 8), trimMat);
+    sock.position.y = -0.29;
+    knee.add(sock);
+    const ankle = new THREE.Group();
+    ankle.position.y = -SHIN;
+    knee.add(ankle);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.11, 0.33), bootMat);
+    boot.position.set(0, -0.03, 0.07);
     boot.castShadow = true;
-    knee.add(boot);
-    body.add(hip);
-    legs.push({ hip, knee, sx });
+    ankle.add(boot);
+    legs.push({ hip, knee, ankle, sx });
   }
 
   // ---- Selection ring + candidate marker (▽)
@@ -156,7 +178,7 @@ export function createPlayerMesh(opts = {}) {
   }
 
   // ---- Animation state
-  const anim = { phase: Math.random() * Math.PI * 2, speed: 0, run: 0, lean: 0, crouch: 0, slide: 0, stun: 0, ultGlow: 0, ultType: null, shake: 0, active: false, candidate: false };
+  const anim = { phase: Math.random() * TAU, speed: 0, run: 0, jockey: 0, tackle: 0, charge: 0, slide: 0, down: 0, stun: 0, ultGlow: 0, ultType: null, active: false, candidate: false, seed: Math.random() * 10 };
 
   function setActive(v) { anim.active = !!v; ring.visible = !!v; }
   function setCandidate(v) { anim.candidate = !!v; cand.visible = !!v; }
@@ -171,91 +193,124 @@ export function createPlayerMesh(opts = {}) {
   function update(dt, p, time = 0) {
     if (!p) return;
     root.position.set(p.pos.x, 0, p.pos.z);
-    // facingAngle is in the XZ plane: 0 → +X (attacking +X for team 0). Ease the
-    // mesh toward it on the shortest arc — raw assignment snapped on every turn.
-    let dy = -p.facingAngle - root.rotation.y;
+    // facingAngle is atan2(z, x) in the XZ plane while the mesh faces local +Z, so the
+    // root yaw is π/2 − a. Getting this wrong turned every player sideways to his run.
+    let dy = (Math.PI / 2 - p.facingAngle) - root.rotation.y;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    root.rotation.y += dy * (1 - Math.exp(-dt * 14));
+    root.rotation.y += dy * ease(dt, 14);
+
     const v = p.vel || { x: 0, z: 0 };
     const sp = Math.hypot(v.x, v.z);
-    anim.speed += (sp - anim.speed) * (1 - Math.exp(-dt * 10));
-
+    anim.speed = damp(anim.speed, sp, ease(dt, 10));
     const st = p.state;
-    const running = sp > 0.25 && st !== PSTATE.SLIDE && st !== PSTATE.STUN && st !== PSTATE.DOWN;
-    const sprinting = !!p.sprinting;
-    // Blend into/out of the run cycle instead of switching pose in one frame;
-    // the phase keeps advancing while the blend decays so the stride finishes.
-    anim.run += ((running ? 1 : 0) - anim.run) * (1 - Math.exp(-dt * 13));
-    const freq = 6.2 + anim.speed * 1.55;
-    if (anim.run > 0.02) anim.phase += dt * freq;
-    const amp = anim.run * Math.min(1, 0.35 + anim.speed / 8.5) * (sprinting ? 1.18 : 0.92);
-    const runPose = anim.run > 0.02 && st !== PSTATE.SLIDE;
+    const locked = st === PSTATE.SLIDE || st === PSTATE.RECOVER || st === PSTATE.STUN || st === PSTATE.DOWN || st === PSTATE.TACKLE;
+    const moving = sp > 0.25 && !locked;
+    anim.run = damp(anim.run, moving ? 1 : 0, ease(dt, 12));
+    // Cadence locked to ground speed (and to PLAYER.strideLength, the same distance the
+    // engine counts a step over), so the feet stop skating: one full cycle = 2 strides.
+    if (anim.run > 0.02 || sp > 0.25) anim.phase += dt * Math.max(0.45, sp / (PLAYER.strideLength * 2)) * TAU;
+    const run = anim.run, ph = anim.phase;
+    const amp = run * Math.min(1.0, 0.4 + anim.speed / 6.5) * (p.sprinting ? 1.12 : 0.95);
 
-    // ---- body lean & crouch targets
-    let leanT = running ? Math.min(0.42, 0.05 + anim.speed * 0.045 + (sprinting ? 0.09 : 0)) : 0.02;
-    let crouchT = st === PSTATE.JOCKEY ? 0.25 : st === PSTATE.TACKLE ? 0.3 : 0;
-    let slideT = st === PSTATE.SLIDE ? 1 : st === PSTATE.RECOVER || st === PSTATE.DOWN ? 0.55 : 0;
-    let stunT = st === PSTATE.STUN ? 1 : 0;
-    anim.lean += (leanT - anim.lean) * Math.min(1, dt * 10);
-    anim.crouch += (crouchT - anim.crouch) * Math.min(1, dt * 14);
-    anim.slide += (slideT - anim.slide) * Math.min(1, dt * 9);
-    anim.stun += (stunT - anim.stun) * Math.min(1, dt * 9);
+    // ---- state blends
+    anim.jockey = damp(anim.jockey, st === PSTATE.JOCKEY ? 1 : 0, ease(dt, 16));
+    anim.tackle = damp(anim.tackle, st === PSTATE.TACKLE ? 1 : 0, ease(dt, 20));
+    anim.charge = damp(anim.charge, st === PSTATE.CHARGE ? 1 : 0, ease(dt, 18));
+    anim.slide = damp(anim.slide, st === PSTATE.SLIDE ? 1 : st === PSTATE.RECOVER ? 0.5 : 0, ease(dt, 11));
+    anim.down = damp(anim.down, st === PSTATE.DOWN ? 1 : 0, ease(dt, 12));
+    anim.stun = damp(anim.stun, st === PSTATE.STUN ? 1 : 0, ease(dt, 12));
+    const w = { gk: isGK ? 1 : 0, jk: anim.jockey, tk: anim.tackle, ch: anim.charge, sl: anim.slide, dn: anim.down, st: anim.stun, idle: 1 - run };
 
-    body.rotation.x = anim.lean + anim.slide * 1.15;
-    body.position.y = -anim.crouch * 0.22 - anim.slide * 0.42 + (anim.run > 0.02 ? Math.abs(Math.sin(anim.phase)) * 0.055 * amp : Math.sin(time * 1.7 + anim.phase) * 0.012);
-    body.rotation.z = anim.stun * Math.sin(time * 16) * 0.22;
-
-    // ---- legs
+    // ---- legs: run cycle (hip swings ±), knee folds while the leg travels forward
     for (let i = 0; i < 2; i++) {
-      const { hip, knee, sx } = legs[i];
-      if (runPose) {
-        const ph = anim.phase + (i === 0 ? 0 : Math.PI);
-        hip.rotation.x = Math.sin(ph) * 0.95 * amp - anim.crouch * 0.5 - anim.slide * 1.35;
-        knee.rotation.x = -(Math.max(0, Math.cos(ph)) * 1.25 + 0.18) * amp - anim.crouch * 0.55 - anim.slide * 0.25;
-      } else if (anim.slide > 0.2) {
-        hip.rotation.x = -1.35 * anim.slide + (i === 0 ? 0.25 : 0);
-        knee.rotation.x = -0.25 * anim.slide - (i === 0 ? 0.5 : 0.15);
-      } else {
-        hip.rotation.x += (-anim.crouch * 0.5 - hip.rotation.x) * Math.min(1, dt * 10);
-        knee.rotation.x += (-anim.crouch * 0.6 - knee.rotation.x) * Math.min(1, dt * 10);
+      const ph2 = ph + (i ? Math.PI : 0);
+      const s = Math.sin(ph2);
+      const sp = Math.max(0, s);
+      // Upper leg swings forward with s > 0; the knee is nearly straight at the reach
+      // (s > 0) and folds hard behind (s < 0) to whip the heel up — the classic run cycle.
+      let hip = -(0.1 + 0.62 * s) * amp - 0.03;
+      let knee = (0.16 + 0.3 * sp + 1.3 * Math.pow(Math.max(0, -s), 1.3)) * amp + 0.06;
+      hip += w.idle * (i === 0 ? 0.07 : -0.03);
+      knee += w.idle * 0.1;
+      // Stance overrides replace the running cycle instead of stacking on top of it, so a
+      // shuffling jockey / keeper doesn't keep an amplified sprint stride in its legs.
+      const side = i === 0 ? 1 : -1;
+      const blendTo = (h, k, wgt) => { hip = hip * (1 - wgt) + h * wgt; knee = knee * (1 - wgt) + k * wgt; };
+      blendTo(-0.2 + side * 0.08, 0.42, w.gk);
+      blendTo(-0.44 + side * 0.12, 0.8, w.jk);
+      blendTo(-0.16 + side * 0.1, 0.45, w.st);
+      if (i === 1) { // right leg: tackle lunge, kick wind-up, slide extension
+        hip = hip * (1 - w.tk * 0.9) - 1.05 * w.tk + 0.75 * w.ch;
+        knee = knee * (1 - w.tk) + 0.22 * w.tk + 1.25 * w.ch;
+        hip = hip * (1 - w.sl) - 1.0 * w.sl;
+        knee = knee * (1 - w.sl) + 0.3 * w.sl;
+      } else { // left leg: plant / tuck
+        hip += 0.3 * w.tk - 0.12 * w.ch;
+        knee += 0.2 * w.tk + 0.18 * w.ch;
+        hip = hip * (1 - w.sl) - 1.05 * w.sl;
+        knee = knee * (1 - w.sl) + 0.22 * w.sl;
       }
-      hip.rotation.z = sx * (0.04 + anim.crouch * 0.14);
+      hip -= 0.2 * w.dn;
+      knee += 0.3 * w.dn;
+      const hz = 0.05 + 0.12 * w.gk + 0.1 * w.jk + 0.12 * w.st + 0.07 * w.idle;
+      const L = legs[i];
+      L.hip.rotation.x = damp(L.hip.rotation.x, hip, ease(dt, 22));
+      L.knee.rotation.x = damp(L.knee.rotation.x, knee, ease(dt, 22));
+      // Keep the sole roughly flat on the ground for the current leg pose.
+      L.ankle.rotation.x = damp(L.ankle.rotation.x, -(L.hip.rotation.x + L.knee.rotation.x) * 0.42, ease(dt, 22));
+      L.hip.rotation.z = damp(L.hip.rotation.z, L.sx * hz, ease(dt, 14));
+    }
+    // Knees bend, so the pelvis has to sink by the shortening of the supporting leg,
+    // otherwise the boots hover. Min of both legs = the straighter (supporting) one.
+    const short = (L) => {
+      const a = -L.hip.rotation.x, b = L.knee.rotation.x;
+      return LEG - THIGH * Math.cos(a) - SHIN * Math.cos(b - a);
+    };
+    const drop = Math.max(0, Math.min(0.1, Math.min(short(legs[0]), short(legs[1]))));
+
+    // ---- arms: counter-swing to the same-side leg, elbows always bent
+    for (let i = 0; i < 2; i++) {
+      const A = arms[i];
+      const sx = A.sx;
+      // Same phase as the same-side leg; a positive shoulder X swings the arm back, so the
+      // arm ends up opposite the leg (left leg forward → left arm back).
+      let sh = (0.12 + 0.62 * Math.sin(ph + (i ? Math.PI : 0))) * amp;
+      let shz = sx * (0.1 + 0.14 * amp);
+      let el = -0.25 - 1.1 * amp;
+      sh += w.gk * -0.35 + w.jk * -0.2 + 0.9 * w.sl;
+      shz = shz * (1 - w.gk) + sx * 0.78 * w.gk;
+      shz = shz * (1 - w.jk) + sx * 0.55 * w.jk;
+      el += -0.65 * w.gk - 0.55 * w.jk - 0.4 * w.tk - 0.3 * w.ch - 0.5 * w.sl;
+      if (i === 1) { // right arm: back on tackle, back on kick wind-up, wide on slide
+        sh += 0.5 * w.tk + 0.55 * w.ch;
+        shz += sx * (0.55 * w.tk + 0.35 * w.ch + 0.5 * w.sl);
+      } else {
+        sh += -0.4 * w.tk - 0.75 * w.ch;
+        shz += sx * (0.55 * w.tk + 0.35 * w.ch + 0.5 * w.sl);
+      }
+      sh += w.st * (-0.55 + Math.sin(time * 13 + i * 2.1) * 0.35) + w.dn * (-0.2);
+      shz += sx * (0.6 * w.st + 0.75 * w.dn);
+      A.sh.rotation.x = damp(A.sh.rotation.x, sh, ease(dt, 20));
+      A.sh.rotation.z = damp(A.sh.rotation.z, shz, ease(dt, 16));
+      A.elbow.rotation.x = damp(A.elbow.rotation.x, el, ease(dt, 20));
     }
 
-    // ---- arms (counter-swing)
-    if (runPose) {
-      const a1 = Math.sin(anim.phase + Math.PI) * 0.85 * amp;
-      const a2 = Math.sin(anim.phase) * 0.85 * amp;
-      armL.rotation.x = a1;
-      armR.rotation.x = a2;
-      armL.rotation.z = -0.12 - (sprinting ? 0.25 : 0.05);
-      armR.rotation.z = 0.12 + (sprinting ? 0.25 : 0.05);
-      armL.rotation.z *= 1;
-      armR.rotation.z *= 1;
-    } else {
-      armL.rotation.x += ((anim.crouch ? -0.6 : 0.05) - armL.rotation.x) * Math.min(1, dt * 8);
-      armR.rotation.x += ((anim.crouch ? -0.6 : 0.05) - armR.rotation.x) * Math.min(1, dt * 8);
-      armL.rotation.z = -0.16 - Math.sin(time * 1.9) * 0.02;
-      armR.rotation.z = 0.16 + Math.sin(time * 1.9) * 0.02;
-    }
-    if (st === PSTATE.TACKLE) {
-      // standing tackle: right leg lunges forward
-      legs[1].hip.rotation.x = -1.25;
-      legs[1].knee.rotation.x = -0.15;
-      armR.rotation.x = 0.9;
-      armL.rotation.x = -0.7;
-    }
-    if (st === PSTATE.CHARGE) {
-      // wind-up for a shot: plant left foot, swing right leg back
-      legs[1].hip.rotation.x = 0.95;
-      legs[1].knee.rotation.x = -1.35;
-      legs[0].hip.rotation.x = -0.25;
-      armL.rotation.x = 0.5;
-      armR.rotation.x = -0.8;
-      body.rotation.z = -0.12;
-    } else if (st !== PSTATE.STUN) {
-      body.rotation.z += (0 - body.rotation.z) * Math.min(1, dt * 10);
-    }
+    // ---- torso: lean with speed, counter-twist the pelvis, head stays level
+    const lean = (0.06 + 0.045 * anim.speed + (p.sprinting ? 0.08 : 0)) * run + 0.16 * w.gk + 0.28 * w.jk
+      + 0.35 * w.tk + 0.12 * w.ch + 0.3 * w.sl + 0.1 * w.st + 0.04 * w.idle;
+    const twist = 0.2 * amp * Math.sin(ph);
+    pelvis.rotation.y = damp(pelvis.rotation.y, twist, ease(dt, 18));
+    spine.rotation.x = damp(spine.rotation.x, lean, ease(dt, 18));
+    spine.rotation.y = damp(spine.rotation.y, -twist * 1.5 - 0.4 * w.ch + 0.25 * w.tk, ease(dt, 18));
+    spine.rotation.z = damp(spine.rotation.z, -0.14 * w.ch + Math.sin(time * 15) * 0.24 * w.st + Math.sin(time * 1.25 + anim.seed) * 0.012 * w.idle, ease(dt, 14));
+    head.rotation.x = damp(head.rotation.x, -spine.rotation.x * 0.55, ease(dt, 18));
+    head.rotation.y = damp(head.rotation.y, -spine.rotation.y * 0.7, ease(dt, 18));
+
+    body.rotation.x = -0.5 * w.sl - 1.32 * w.dn;
+    // A slide sits the pelvis ~0.2 m off the grass (body pivot is at the feet, so the
+    // back-tilt already drops it by 0.96·(1−cos 0.5)); the rest is explicit.
+    body.position.y = -drop * (1 - Math.max(w.sl * 0.35, w.dn)) - 0.58 * w.sl - 0.1 * w.tk
+      + 0.022 * amp * Math.cos(2 * ph) + Math.sin(time * 1.7 + anim.seed) * 0.007 * w.idle;
 
     // ---- selection ring pulse / candidate marker bob
     if (anim.active) {
@@ -271,7 +326,7 @@ export function createPlayerMesh(opts = {}) {
 
     // ---- ult glow fade
     const wantGlow = p.ult && p.ult.active ? 1 : 0;
-    anim.ultGlow += (wantGlow - anim.ultGlow) * Math.min(1, dt * 8);
+    anim.ultGlow = damp(anim.ultGlow, wantGlow, ease(dt, 8));
     if (anim.ultGlow > 0.01) {
       for (const m of glowMats) m.emissiveIntensity = 0.25 + anim.ultGlow * (0.6 + Math.sin(time * 14) * 0.2);
       candMat.opacity = 0.55;
@@ -287,7 +342,7 @@ export function createPlayerMesh(opts = {}) {
     });
   }
 
-  return { group: root, update, setActive, setCandidate, setUlt, dispose, anim };
+  return { group: root, update, setActive, setCandidate, setUlt, dispose, anim, rig: { body, pelvis, spine, head, arms, legs } };
 }
 
 /** Simple ball mesh with a rotating street-ball texture. */

@@ -428,7 +428,7 @@ export function createMatchSession(app) {
   }
 
   return {
-    start, stop, update, setPaused, endReplay,
+    start, stop, update, setPaused, endReplay, get debugMeshes() { return meshes; },
     get state() { return state; },
     get replaying() { return !!replay; },
     get paused() { return paused; },
