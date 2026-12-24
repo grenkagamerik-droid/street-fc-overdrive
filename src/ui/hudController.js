@@ -55,6 +55,20 @@ export function createHud(root, handlers = {}) {
     const el = $('#hudUlt');
     if (el) el.classList.toggle('ready', !!ready);
   }
+
+  // Impact flash: a vignette pulse over the whole screen — the one hit cue that never
+  // gets lost in a crowd. Fades out on a CSS transition, so it costs nothing per frame.
+  const elFx = document.createElement('div');
+  elFx.className = 'hud-impact';
+  elFx.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;z-index:60';
+  root.appendChild(elFx);
+  function impact(strength = 1, rgb = '255,170,80') {
+    const a = (0.26 + 0.34 * clamp(strength, 0, 1)).toFixed(2);
+    elFx.style.background = `radial-gradient(ellipse at 50% 52%, rgba(${rgb},0) 30%, rgba(${rgb},${a}) 100%)`;
+    elFx.style.transition = 'none';
+    elFx.style.opacity = '1';
+    setTimeout(() => { elFx.style.transition = 'opacity 420ms ease-out'; elFx.style.opacity = '0'; }, 50);
+  }
   function setOverdrive(v) {
     const p = clamp(v, 0, 100);
     if (elOdFill) elOdFill.style.width = `${p}%`;
@@ -176,5 +190,5 @@ export function createHud(root, handlers = {}) {
     }
   }
 
-  return { update, banner, setUltReady, setOverdrive, showReplay, setCameraLabel, setVisible, setEditLabel };
+  return { update, banner, impact, setUltReady, setOverdrive, showReplay, setCameraLabel, setVisible, setEditLabel };
 }

@@ -364,5 +364,6 @@ export function createBallMesh() {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 18), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05, emissive: 0xff8a1e, emissiveIntensity: 0.28 }));
   mesh.castShadow = true;
   mesh.name = 'ball';
+  mesh.scale.setScalar(1.3); // physics radius stays BALL.R; the visual is 30% bigger so it reads past legs
   return { mesh, texture: tex };
 }

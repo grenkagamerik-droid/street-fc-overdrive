@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test, summary } from './harness.mjs';
 import './ai.test.mjs';
+import './soak.test.mjs';
 import { FIXED_DT, PITCH, GOAL, BALL, PLAYER, ARENAS, getArena } from '../src/core/constants.js';
 import { smoothDamp, vlen, vcross, clamp } from '../src/core/math.js';
 import { createBall, stepBall, ballSpeed, predictPlaneX } from '../src/core/physics.js';
@@ -265,6 +266,22 @@ test('match starts in kickoff, flows to play, and ends with fulltime', () => {
   const events = drainEvents(m);
   assert.ok(events.some((e) => e.type === 'fulltime'), 'no fulltime event');
   assert.equal(m.ended, true);
+});
+
+test('a stopped ball at a player\'s feet is claimed (no kickoff stall)', () => {
+  const m = createMatch({ duration: 30, arena: 'asphalt' });
+  for (let i = 0; i < 120; i++) stepMatch(m, dt, {}); // finish kickoff freeze
+  m.ball.pos.x = 0; m.ball.pos.y = BALL.R; m.ball.pos.z = 0;
+  m.ball.vel.x = 0; m.ball.vel.y = 0; m.ball.vel.z = 0;
+  m.ball.restTime = 1; m.ball.lastTouch = null;
+  for (const p of m.players) { p.pos.x = p.isGK ? Math.sign(p.pos.x || 1) * 14 : 0; p.pos.z = p.isGK ? 0 : 6; }
+  // the closest outfielder stands still right on the ball — never takes a step
+  const a = m.players.find((p) => !p.isGK);
+  a.pos.x = 0; a.pos.z = 0.35; a.vel.x = 0; a.vel.z = 0;
+  for (let i = 0; i < 40; i++) stepMatch(m, dt, {});
+  assert.ok(m.ball.lastTouch, 'dead ball was never claimed');
+  assert.equal(m.ball.lastTouch.playerId, a.id);
+  assert.ok(Math.hypot(m.ball.vel.x, m.ball.vel.z) > 0.5, 'claimed ball did not move');
 });
 
 test('goal raises score and resets to kickoff', () => {

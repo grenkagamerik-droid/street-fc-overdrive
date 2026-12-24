@@ -389,6 +389,8 @@ export function createVFX(scene, opts = {}) {
     r.mesh.position.set(finite(pos && pos.x, 0), Math.max(FLOOR + 0.01, finite(pos && pos.y, 0) + 0.03), finite(pos && pos.z, 0));
     r.mesh.scale.set(r.r0, r.r0, 1);
     r.mat.opacity = 0.95; r.mesh.visible = r.active = true;
+    // "over" draws the ring on top of bodies: a ground ring is useless inside a crowd.
+    const over = !!p.over; r.mat.depthTest = !over; r.mesh.renderOrder = over ? 9 : 0;
     return true;
   }
 

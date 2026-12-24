@@ -1,5 +1,5 @@
 // STREET FC: OVERDRIVE — Service Worker (cache-first static, network-first navigation/unpkg)
-const CACHE_VERSION = 'sfc-v3';
+const CACHE_VERSION = 'sfc-v4';
 const CACHE_NAME = CACHE_VERSION;
 const RUNTIME_CACHE = CACHE_VERSION + '-runtime';
 

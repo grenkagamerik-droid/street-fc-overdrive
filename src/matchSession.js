@@ -73,15 +73,10 @@ export function createMatchSession(app) {
   let state = null;
   let running = false, paused = false, finished = false;
   let cfgRef = null;
-  let time = 0;
-  let acc = 0;
-  let lastReplay = null;
-  let replay = null;
-  let lastShotInfo = null;
+  let time = 0, acc = 0;
+  let lastReplay = null, replay = null, lastShotInfo = null;
   let samples = [];
-  let trailColor = 0x39f2ff;
-  let ultAnnounced = [false, false];
-  let manualAt = -10;
+  let trailColor = 0x39f2ff, manualAt = -10, lastPoss = -1, ultAnnounced = [false, false];
   const tmpArc = [];
   const tmpDir = new THREE.Vector3();
 
@@ -112,7 +107,7 @@ export function createMatchSession(app) {
     const bm = ballMeshObj.mesh;
     bm.position.set(0, BALL.R, 0);
     samples = []; replay = null; running = true; paused = false; finished = false;
-    acc = 0; time = 0; lastReplay = null; ultAnnounced = [false, false];
+    acc = 0; time = 0; lastReplay = null; lastPoss = -1; ultAnnounced = [false, false];
     hud.setVisible(true);
     hud.showReplay(false);
     rig.setReplay(false);
@@ -202,9 +197,12 @@ export function createMatchSession(app) {
           const power = clamp((e.power ?? e.charge ?? 0.6), 0, 1);
           lastShotInfo = { t: state.time, team: e.team, kmh: e.kmh || 0, ult: e.ult || null, x: e.x || 0, z: e.z || 0 };
           sfx.play('shot', { speed: power, volume: 0.75 + power * 0.25 });
-          sm.addShake(0.25 + power * 0.5);
+          sm.addShake(0.25 + power * 0.5); hud.impact(power, e.team === 0 ? '255,170,80' : '255,96,96');
           if (e.team === 0) navigator.vibrate && app.settings().vibration && navigator.vibrate(15);
           vfx.spawn('dust', { x: e.x, y: 0.06, z: e.z }, { count: 6 });
+          vfx.shockwave('', pos, { r0: 0.22, r1: 1.9 + 1.8 * power, life: 0.3, color: 0xff7a1a, over: true }); // orange shock front over bodies
+          vfx.shockwave('', pos, { r0: 0.12, r1: 1.2 + 1.2 * power, life: 0.2, color: 0xfff0c8, over: true }); // white-hot core
+          vfx.spawn('sparks', pos, { count: Math.round(10 + power * 12), speed: 6 + power * 6, up: 3.4 + power * 2.2, size: 0.3, life: 0.32, color: 0xffc23a });
           break;
         }
         case 'pass': sfx.play('pass', { speed: 0.5, volume: 0.7 }); break;
@@ -355,7 +353,10 @@ export function createMatchSession(app) {
     onEvents();
     touch.ctrl.ult = false;
     if (!running || finished) return;
-
+    if (state.possession !== lastPoss) { // possession flip: ring in the new owner's colour (blue = won, red = lost)
+      if (lastPoss >= 0 && state.possession >= 0) vfx.shockwave('', state.ball.pos, { r0: 0.25, r1: 2.1, life: 0.34, color: state.possession === 0 ? 0x35d6ff : 0xff4d5e, over: true });
+      lastPoss = state.possession;
+    }
     // shot arc preview while charging
     const act2 = state.players[state.activeIdx[0]];
     const lt2 = state.ball.lastTouch;
@@ -388,7 +389,7 @@ export function createMatchSession(app) {
     for (const k of ['x', 'y', 'z']) visBall.pos[k] = pv ? pv.ball[k] + (ball.pos[k] - pv.ball[k]) * a : ball.pos[k];
     ballMeshObj.mesh.position.set(visBall.pos.x, visBall.pos.y, visBall.pos.z);
     const sp = Math.hypot(ball.vel.x, ball.vel.y, ball.vel.z);
-    ballMarker.update(visBall, sp, time);
+    ballMarker.update(visBall, sp, time, state);
     if (sp > 0.4) {
       const w = ball.omega, r = ballMeshObj.mesh.rotation;
       r.x -= (ball.vel.z * dt) / BALL.R * 0.5 + (w.x || 0) * dt * 0.2;
@@ -419,7 +420,6 @@ export function createMatchSession(app) {
     const W = sm.state.width, H = sm.state.height;
     hud.update(dt, { state, camera: { w: W, h: H }, project: (v) => worldToScreen(sm.camera, v, W, H) });
     hud.setUltReady(isUltReady(state, 0));
-    if (app.arenaCtl && app.arenaCtl.update) { /* handled above */ }
     if (sfx.setCrowd) {
       const speed = clamp((sp - 6) / 22, 0, 1);
       const near = clamp(1 - Math.abs(ball.pos.x) / PITCH.halfX, 0, 1);
@@ -443,7 +443,7 @@ export function createMatchSession(app) {
       sfx.play('uiClick', { volume: 0.5 });
     },
     dispose() {
-      stop(); arc.dispose();
+      stop(); arc.dispose(); ballMarker.dispose();
       scene.remove(ballMeshObj.mesh);
     },
   };

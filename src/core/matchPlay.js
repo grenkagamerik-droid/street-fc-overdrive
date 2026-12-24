@@ -55,7 +55,11 @@ export function handleBallContacts(state, dt) {
     return;
   }
 
-  if (p.stepEvent) {
+  // A stopped ball must still be playable: a player standing over it never takes a step,
+  // so stepEvent never fires and the match froze with the ball dead at somebody's feet
+  // (kickoff stall). Any player within reach claims a resting ball, throttled per 0.35 s.
+  const deadBall = ball.restTime > 0.1 && state.time - (ball.lastTouch ? ball.lastTouch.at : -9) > 0.35;
+  if (p.stepEvent || deadBall) {
     state.events.push(microTouch(p, ball, { sprint: p.sprinting, time: state.time }));
     state.possession = p.team;
     if (wonFromOpp && (p.state === PSTATE.TACKLE || p.state === PSTATE.SLIDE)) addOverdrive(state, p.team, OVERDRIVE.perTackle);

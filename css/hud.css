@@ -115,3 +115,6 @@
   .hud-bottom { bottom: 4px; }
   #hudRadar { width: 132px; height: 82px; }
 }
+
+/* ---- impact flash: a short vignette pulse so a hit reads on any background ---- */
+.hud-impact { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 60; }
