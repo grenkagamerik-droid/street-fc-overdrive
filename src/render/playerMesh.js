@@ -156,7 +156,7 @@ export function createPlayerMesh(opts = {}) {
   }
 
   // ---- Animation state
-  const anim = { phase: Math.random() * Math.PI * 2, speed: 0, lean: 0, crouch: 0, slide: 0, stun: 0, ultGlow: 0, ultType: null, shake: 0, active: false, candidate: false };
+  const anim = { phase: Math.random() * Math.PI * 2, speed: 0, run: 0, lean: 0, crouch: 0, slide: 0, stun: 0, ultGlow: 0, ultType: null, shake: 0, active: false, candidate: false };
 
   function setActive(v) { anim.active = !!v; ring.visible = !!v; }
   function setCandidate(v) { anim.candidate = !!v; cand.visible = !!v; }
@@ -171,18 +171,25 @@ export function createPlayerMesh(opts = {}) {
   function update(dt, p, time = 0) {
     if (!p) return;
     root.position.set(p.pos.x, 0, p.pos.z);
-    // facingAngle is measured in the XZ plane: 0 → +X (attacking +X for team 0)
-    root.rotation.y = -p.facingAngle;
+    // facingAngle is in the XZ plane: 0 → +X (attacking +X for team 0). Ease the
+    // mesh toward it on the shortest arc — raw assignment snapped on every turn.
+    let dy = -p.facingAngle - root.rotation.y;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    root.rotation.y += dy * (1 - Math.exp(-dt * 14));
     const v = p.vel || { x: 0, z: 0 };
     const sp = Math.hypot(v.x, v.z);
-    anim.speed += (sp - anim.speed) * Math.min(1, dt * 12);
+    anim.speed += (sp - anim.speed) * (1 - Math.exp(-dt * 10));
 
     const st = p.state;
     const running = sp > 0.25 && st !== PSTATE.SLIDE && st !== PSTATE.STUN && st !== PSTATE.DOWN;
     const sprinting = !!p.sprinting;
+    // Blend into/out of the run cycle instead of switching pose in one frame;
+    // the phase keeps advancing while the blend decays so the stride finishes.
+    anim.run += ((running ? 1 : 0) - anim.run) * (1 - Math.exp(-dt * 13));
     const freq = 6.2 + anim.speed * 1.55;
-    if (running) anim.phase += dt * freq;
-    const amp = running ? Math.min(1, 0.35 + anim.speed / 8.5) * (sprinting ? 1.18 : 0.92) : 0;
+    if (anim.run > 0.02) anim.phase += dt * freq;
+    const amp = anim.run * Math.min(1, 0.35 + anim.speed / 8.5) * (sprinting ? 1.18 : 0.92);
+    const runPose = anim.run > 0.02 && st !== PSTATE.SLIDE;
 
     // ---- body lean & crouch targets
     let leanT = running ? Math.min(0.42, 0.05 + anim.speed * 0.045 + (sprinting ? 0.09 : 0)) : 0.02;
@@ -195,13 +202,13 @@ export function createPlayerMesh(opts = {}) {
     anim.stun += (stunT - anim.stun) * Math.min(1, dt * 9);
 
     body.rotation.x = anim.lean + anim.slide * 1.15;
-    body.position.y = -anim.crouch * 0.22 - anim.slide * 0.42 + (running ? Math.abs(Math.sin(anim.phase)) * 0.055 * amp : Math.sin(time * 1.7 + anim.phase) * 0.012);
+    body.position.y = -anim.crouch * 0.22 - anim.slide * 0.42 + (anim.run > 0.02 ? Math.abs(Math.sin(anim.phase)) * 0.055 * amp : Math.sin(time * 1.7 + anim.phase) * 0.012);
     body.rotation.z = anim.stun * Math.sin(time * 16) * 0.22;
 
     // ---- legs
     for (let i = 0; i < 2; i++) {
       const { hip, knee, sx } = legs[i];
-      if (running) {
+      if (runPose) {
         const ph = anim.phase + (i === 0 ? 0 : Math.PI);
         hip.rotation.x = Math.sin(ph) * 0.95 * amp - anim.crouch * 0.5 - anim.slide * 1.35;
         knee.rotation.x = -(Math.max(0, Math.cos(ph)) * 1.25 + 0.18) * amp - anim.crouch * 0.55 - anim.slide * 0.25;
@@ -216,7 +223,7 @@ export function createPlayerMesh(opts = {}) {
     }
 
     // ---- arms (counter-swing)
-    if (running) {
+    if (runPose) {
       const a1 = Math.sin(anim.phase + Math.PI) * 0.85 * amp;
       const a2 = Math.sin(anim.phase) * 0.85 * amp;
       armL.rotation.x = a1;

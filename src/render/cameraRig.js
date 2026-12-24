@@ -17,14 +17,13 @@ const ORDER = ['tv', 'dynamic', 'tactical'];
 export function createCameraRig(camera) {
   let preset = PRESETS.tv;
   let replay = false;
-  let replayBlend = 0;
   let replayGoalSide = 1;
   let replayTarget = { x: 0, y: 0.3, z: 0 };
 
   const posSpring = { value: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, vel: { x: 0, y: 0, z: 0 } };
   const lookSpring = { value: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
   const distSpring = { value: 22, vel: 0 };
-  const portraitDist = { value: 15, vel: 0 };
+  const portraitDist = { value: 9.6, vel: 0 };
   const attackMulSpring = { value: 0, vel: 0 }; // smooth ownership flip (0.85 s)
   const fovSpring = { value: preset.fov, vel: 0 };
   const desiredPos = { x: 0, y: 0, z: 0 };
@@ -73,98 +72,93 @@ export function createCameraRig(camera) {
     const ball = ctx.ball, act = ctx.activePlayer;
     const ballPos = ball ? ball.pos : { x: 0, y: 0.22, z: 0 };
     const actPos = act ? act.pos : ballPos;
+    const dir = (ctx.attackSide ?? 1) >= 0 ? 1 : -1;
 
-    // ---- Ownership-relative attack direction (which way the human attacks).
-    const attackTeam = ctx.attackSide ?? 1; // +1: attacks +x goal
-    smoothDamp(attackMulSpring, attackTeam, 0.85, d);
-    const dir = clamp(attackMulSpring.value, -1, 1) >= 0 ? 1 : -1;
-
-    // ---- Weighted focus + attack target 4.5 m toward the attacked goal.
-    // The ball drives the frame; the controlled player only pulls it when he is
-    // actually near the play (otherwise the ball slides out of the portrait frame).
+    // ---- Focus: the ball drives the frame; the controlled player only pulls it
+    // when he is near the play. No filter here — the position spring below is the
+    // single smoothing stage (two cascaded lags made the camera trail the ball).
     const mate = ctx.partner || actPos;
     const dAct = Math.hypot(actPos.x - ballPos.x, actPos.z - ballPos.z);
     const wAct = 0.28 * clamp(1 - (dAct - 7) / 8, 0.25, 1);
     const wBall = 0.52, wAtk = 0.2;
     const atx = clamp(ballPos.x + dir * 4.5, -PITCH.halfX + 2.5, PITCH.halfX - 2.5);
-    const atz = ballPos.z * 0.55;
-    focus.x += (wBall * ballPos.x + wAct * actPos.x + wAtk * atx - focus.x) * Math.min(1, d * 14);
-    focus.z += (wBall * ballPos.z + wAct * actPos.z + wAtk * atz - focus.z) * Math.min(1, d * 14);
+    focus.x = wBall * ballPos.x + wAct * actPos.x + wAtk * atx;
+    focus.z = wBall * ballPos.z + wAct * actPos.z + wAtk * ballPos.z * 0.55;
     focus.y = 0.4 + ballPos.y * 0.5;
 
     // ---- Framing: bounding span of the key triangle around focus.
     let span = 0;
     for (const p of [ballPos, actPos, mate]) {
       if (!p) continue;
-      const dx = (p.x - focus.x), dz = (p.z - focus.z);
-      span = Math.max(span, Math.hypot(dx, dz * 1.25));
+      span = Math.max(span, Math.hypot(p.x - focus.x, (p.z - focus.z) * 1.25));
     }
-    // Always keep a slice of the attacked goal area in view.
-    const goalX = dir * PITCH.halfX;
-    span = Math.max(span, Math.abs(goalX - focus.x) * 0.42);
 
     const aspect = camera.aspect || 1;
-    const vfov = (preset.fov * Math.PI) / 180;
-    const aspectComp = clamp(1.34 / aspect, 1.0, 1.56); // portrait phones pull back
-    const halfTan = Math.tan(vfov / 2) * Math.min(aspect, 1.6);
-    let wantDist = span / (0.72 * Math.max(0.08, halfTan)) * aspectComp * preset.distMul;
-    wantDist = clamp(wantDist, preset.minDist, preset.maxDist);
-    const dist = smoothDamp(distSpring, wantDist, 0.7, d);
-
-    // Portrait phones: broadcast framing squeezes the long pitch axis into the narrow
-    // screen width, so play is tiny with a dead band at the top. Look "up the pitch"
-    // instead — the attacked goal is at the top of the screen and players stay big.
     const portrait = aspect < 0.95;
     const elev = Math.atan(preset.height);
+    let dist = 0;
+
+    // ---- 1) Desired camera position
     if (portrait) {
-      // "Up the pitch": camera sits behind the play and tilts so the attacked goal
-      // crossbar lands ~22% from the top of the frame and the ball sits ~70% down,
-      // clear of the thumb controls. Derived: with the camera `back` metres behind
-      // and 0.62*back high, a centre ray pitched (atan(0.62) - 10 deg) puts the
-      // crossbar at 22% and the focus at 70% for any `back` (25 deg half-FOV).
+      // "Up the pitch": rigid rig behind the play. With the camera `back` metres
+      // behind and 0.62*back high, a centre ray pitched atan(0.62) - 10 deg puts
+      // the attacked crossbar ~22% from the top and the ball ~70% down (25 deg
+      // half-FOV). The LED boards are 1.15 m tall, so backing outside the goal
+      // line at 5-6 m altitude stays clear of them.
+      // Anchor the rig to the BALL, not to focus: focus carries the 0.9 m lead,
+      // which put the ball ~6% lower in the frame than designed.
       const backWant = clamp(8.2 + Math.min(span, 6) * 0.32, 8.2, 10.2) * (preset.distMul + 0.06);
-      const back = smoothDamp(portraitDist, backWant, 0.7, d);
-      const camH = back * 0.62;
-      const pitch = Math.atan(0.62) - 0.175;
-      desiredPos.x = clamp(focus.x - dir * back, -PITCH.halfX - 8, PITCH.halfX + 8);
-      desiredPos.y = camH;
+      const back = smoothDamp(portraitDist, backWant, 0.55, d);
+      desiredPos.x = clamp(ballPos.x - dir * back, -PITCH.halfX - 11, PITCH.halfX + 11);
+      desiredPos.y = back * 0.62;
       desiredPos.z = focus.z;
-      const L = 13;
-      desiredLook.x = desiredPos.x + dir * Math.cos(pitch) * L;
-      desiredLook.y = camH - Math.sin(pitch) * L;
-      desiredLook.z = focus.z;
     } else {
+      const vfov = (preset.fov * Math.PI) / 180;
+      const aspectComp = clamp(1.34 / aspect, 1.0, 1.56); // portrait phones pull back
+      const halfTan = Math.tan(vfov / 2) * Math.min(aspect, 1.6);
+      const goalSpan = Math.max(span, Math.abs(dir * PITCH.halfX - focus.x) * 0.42);
+      const wantDist = span / (0.72 * Math.max(0.08, halfTan)) * aspectComp * preset.distMul;
+      dist = smoothDamp(distSpring, clamp(wantDist + (goalSpan - span) * 0.5, preset.minDist, preset.maxDist), 0.6, d);
       const horiz = Math.cos(elev) * dist;
       const vert = Math.sin(elev) * dist;
       desiredPos.x = focus.x + dir * preset.lead * 0.35;
       desiredPos.y = Math.max(2.4, vert + 1.6);
       desiredPos.z = focus.z + horiz;
-
-      // Look slightly ahead of the ball toward the attacked goal so the goal stays framed.
-      desiredLook.x = focus.x + dir * preset.lead * (0.4 + span * 0.04);
-      desiredLook.y = focus.y + 0.35;
-      desiredLook.z = focus.z - 0.6;
     }
-
-    // ---- Replay blend: low camera near the goal.
     if (replay) {
       const rp = replayPose(ballPos, replayGoalSide);
       desiredPos.x = rp.pos.x; desiredPos.y = rp.pos.y; desiredPos.z = rp.pos.z;
-      desiredLook.x = rp.look.x; desiredLook.y = rp.look.y; desiredLook.z = rp.look.z;
     }
-    replayBlend = smoothDamp({ value: replayBlend, vel: 0 }, replay ? 1 : 0, 0.18, d);
+    // Short spring: steady-state lag is 2*tau*v, so tau 0.1 trails a sprinting
+    // player by ~0.7 m and a 25 m/s shot by ~2.3 m instead of 6 m.
+    smoothDampVec(posSpring, desiredPos, replay ? 0.5 : 0.1, d);
 
-    // ---- Critically damped springs
-    smoothDampVec(posSpring, desiredPos, replay ? 0.5 : 0.24, d);
-    smoothDampVec(lookSpring, desiredLook, replay ? 0.42 : 0.16, d);
-
+    // ---- 2) Look target derived from the ACTUAL camera position, so the framing
+    // (ball at ~70%, crossbar at ~22%) does not bob while the camera catches up.
     const p = posSpring.value;
+    if (replay) {
+      const rp = replayPose(ballPos, replayGoalSide);
+      desiredLook.x = rp.look.x; desiredLook.y = rp.look.y; desiredLook.z = rp.look.z;
+    } else if (portrait) {
+      const pitch = Math.atan(0.62) - 0.175;
+      const L = 13;
+      desiredLook.x = p.x + dir * Math.cos(pitch) * L;
+      desiredLook.y = p.y - Math.sin(pitch) * L;
+      desiredLook.z = p.z;
+    } else {
+      const horiz = Math.cos(elev) * dist;
+      const vert = Math.sin(elev) * dist;
+      desiredLook.x = p.x + dir * preset.lead * (0.05 + span * 0.04);
+      desiredLook.y = p.y - (vert + 0.85);
+      desiredLook.z = p.z - (horiz + 0.6);
+    }
+    smoothDampVec(lookSpring, desiredLook, replay ? 0.42 : 0.08, d);
+
     camera.position.set(p.x, p.y, p.z);
     camera.lookAt(lookSpring.value.x, lookSpring.value.y, lookSpring.value.z);
 
-    const wantFov = preset.fov;
-    fovSpring.value = smoothDamp({ value: fovSpring.value, vel: 0 }, wantFov, 0.25, d);
-    if (Math.abs(camera.fov - fovSpring.value) > 0.05) {
+    smoothDamp(fovSpring, preset.fov, 0.25, d);
+    if (Math.abs(camera.fov - fovSpring.value) > 0.02) {
       camera.fov = fovSpring.value;
       camera.updateProjectionMatrix();
     }

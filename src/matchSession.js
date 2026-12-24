@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { createMatch, stepMatch, drainEvents, resetKickoff } from './core/matchEngine.js';
-import { PITCH, GOAL, BALL, PLAYER } from './core/constants.js';
+import { PITCH, GOAL, BALL, PLAYER, FIXED_DT } from './core/constants.js';
 import { clamp, vdistXZ } from './core/math.js';
 import { createFieldAI } from './ai/aiField.js';
 import { HUMAN_TEAM_PROFILE, getBossProfile, applyBossProfile } from './ai/bossProfiles.js';
@@ -380,38 +380,38 @@ export function createMatchSession(app) {
 
     stepVisuals(dt, false);
   }
-
+  const visBall = { pos: { x: 0, y: 0, z: 0 } };
+  const visP = { pos: { x: 0, y: 0, z: 0 }, vel: null, state: 0, sprinting: false, facingAngle: 0, ult: null }; // render proxy
   function stepVisuals(dt, still) {
     if (!state) return;
-    const ball = state.ball;
-    ballMeshObj.mesh.position.set(ball.pos.x, ball.pos.y, ball.pos.z);
+    const ball = state.ball, pv = state.prev, a = pv ? clamp(state.acc / FIXED_DT, 0, 1) : 1; // alpha between 120 Hz ticks
+    for (const k of ['x', 'y', 'z']) visBall.pos[k] = pv ? pv.ball[k] + (ball.pos[k] - pv.ball[k]) * a : ball.pos[k];
+    ballMeshObj.mesh.position.set(visBall.pos.x, visBall.pos.y, visBall.pos.z);
     const sp = Math.hypot(ball.vel.x, ball.vel.y, ball.vel.z);
-    ballMarker.update(ball, sp, time);
+    ballMarker.update(visBall, sp, time);
     if (sp > 0.4) {
-      const w = ball.omega;
-      ballMeshObj.mesh.rotation.x -= (ball.vel.z * dt) / BALL.R * 0.5 + (w.x || 0) * dt * 0.2;
-      ballMeshObj.mesh.rotation.z += (ball.vel.x * dt) / BALL.R * 0.5;
+      const w = ball.omega, r = ballMeshObj.mesh.rotation;
+      r.x -= (ball.vel.z * dt) / BALL.R * 0.5 + (w.x || 0) * dt * 0.2;
+      r.z += (ball.vel.x * dt) / BALL.R * 0.5;
     }
     for (let i = 0; i < state.players.length; i++) {
       const p = state.players[i], m = meshes[i];
       if (!m) continue;
-      m.group.position.set(p.pos.x, 0, p.pos.z);
-      m.update(dt, p, time);
-      const isAct = p.team === 0 && p.id === state.activeIdx[0];
-      m.setActive && m.setActive(isAct);
+      const pvp = pv && pv.players[i];
+      visP.pos.x = pvp ? pvp.x + (p.pos.x - pvp.x) * a : p.pos.x;
+      visP.pos.z = pvp ? pvp.z + (p.pos.z - pvp.z) * a : p.pos.z;
+      Object.assign(visP, { vel: p.vel, state: p.state, sprinting: p.sprinting, facingAngle: p.facingAngle, ult: p.ult });
+      m.update(dt, visP, time);
+      m.setActive && m.setActive(p.team === 0 && p.id === state.activeIdx[0]);
       m.setUlt && m.setUlt(!!(p.ult && p.ult.timeLeft > 0));
     }
     // candidate marker (dim ▽) for the next defender to switch to
     const cand = state.players[nearestToBallIdx()];
-    for (let i = 0; i < state.players.length; i++) {
-      const p = state.players[i], m = meshes[i];
-      if (!m || !m.setCandidate) continue;
-      m.setCandidate(p === cand && p.id !== state.activeIdx[0]);
-    }
+    meshes.forEach((m, i) => { const p = state.players[i]; if (m && m.setCandidate) m.setCandidate(p === cand && p.id !== state.activeIdx[0]); });
     if (dt > 0) {
       acc += dt;
       while (acc >= 1 / REPLAY_HZ) { acc -= 1 / REPLAY_HZ; recordSample(); }
-      vfx.updateBall(ball.pos, sp, dt);
+      vfx.updateBall(visBall.pos, sp, dt);
       vfx.update(dt);
     }
     if (app.arenaCtl && app.arenaCtl.update) app.arenaCtl.update(dt, time);

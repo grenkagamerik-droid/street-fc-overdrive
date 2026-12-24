@@ -15,11 +15,13 @@ export function createBallMarker(scene, parent) {
   blob.position.y = 0.022;
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.42, 0.58, 28),
-    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
+    // depthTest off: the ring stays readable when a player (or the goal frame)
+    // stands between the camera and the ball — the #1 readability complaint.
+    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.032;
-  ring.renderOrder = 2;
+  ring.renderOrder = 6;
   group.add(blob, ring);
   (parent || scene).add(group);
 

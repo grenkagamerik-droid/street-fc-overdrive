@@ -117,6 +117,16 @@ export function resetKickoff(state, kickoffTeam) {
   if (state.ai && typeof state.ai.reset === 'function') state.ai.reset();
 }
 
+function snapshotPrev(state) {
+  if (!state.prev) state.prev = { ball: { x: 0, y: 0, z: 0 }, players: [] };
+  const pb = state.prev.ball;
+  pb.x = state.ball.pos.x; pb.y = state.ball.pos.y; pb.z = state.ball.pos.z;
+  for (let i = 0; i < state.players.length; i++) {
+    const pv = state.prev.players[i] || (state.prev.players[i] = { x: 0, z: 0 });
+    pv.x = state.players[i].pos.x; pv.z = state.players[i].pos.z;
+  }
+}
+
 export function stepMatch(state, frameDt, inputs = {}) {
   if (state.ended) return state.events;
   const dt = Math.min(Math.max(frameDt, 0), MAX_FRAME_DT);
@@ -125,6 +135,9 @@ export function stepMatch(state, frameDt, inputs = {}) {
   let guard = 0;
   while (state.acc >= FIXED_DT && guard++ < 10) {
     state.acc -= FIXED_DT;
+    // prev = state one tick before the latest one, so the renderer can blend
+    // prev -> cur by acc/FIXED_DT and advance every display frame.
+    snapshotPrev(state);
     tick(state, FIXED_DT, inputs);
   }
   return state.events;

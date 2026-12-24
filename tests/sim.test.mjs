@@ -326,5 +326,29 @@ test('buffer: shot pressed just before receiving the ball fires on contact', () 
   assert.ok(fired, 'buffered shot never fired');
 });
 
+
+test('render interpolation: 50 fps display over 120 Hz ticks moves evenly', () => {
+  const m = createMatch({ duration: 60 });
+  m.phase = 'play';
+  m.ball.pos.x = -8; m.ball.pos.z = 0; m.ball.pos.y = BALL.R;
+  m.ball.vel.x = 14; m.ball.vel.z = 3;
+  const raw = [], interp = [];
+  let lr = { x: m.ball.pos.x, z: m.ball.pos.z }, li = { x: m.ball.pos.x, z: m.ball.pos.z };
+  for (let i = 0; i < 18; i++) {
+    stepMatch(m, 1 / 50, {});
+    const cur = { x: m.ball.pos.x, z: m.ball.pos.z };
+    const pv = m.prev ? { x: m.prev.ball.x, z: m.prev.ball.z } : cur;
+    const a = clamp(m.acc / FIXED_DT, 0, 1);
+    const xi = { x: pv.x + (cur.x - pv.x) * a, z: pv.z + (cur.z - pv.z) * a };
+    raw.push(Math.hypot(cur.x - lr.x, cur.z - lr.z));
+    interp.push(Math.hypot(xi.x - li.x, xi.z - li.z));
+    lr = cur; li = xi;
+  }
+  // skip the first frames: state.prev is seeded on the first tick
+  const jitter = (arr) => { let mx = 0; for (let i = 4; i < arr.length; i++) mx = Math.max(mx, Math.abs(arr[i] - arr[i - 1])); return mx; };
+  assert.ok(jitter(raw) > 0.01, 'test setup: raw ought to be uneven');
+  assert.ok(jitter(interp) < jitter(raw) * 0.25, `interp jitter ${jitter(interp)} vs raw ${jitter(raw)}`);
+});
+
 // ---------------- Summary ----------------
 summary();
